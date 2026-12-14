@@ -1,0 +1,15 @@
+/// Código compartido entre la app del vendedor y el panel del administrador.
+///
+/// Aquí solo va lógica pura de Dart (sin Flutter ni Firebase), para que se
+/// pueda probar rápido y usar en ambos lados.
+library;
+
+export 'src/collections.dart';
+export 'src/config.dart';
+export 'src/geo.dart';
+export 'src/models/app_user.dart';
+export 'src/models/place.dart';
+export 'src/models/track_point.dart';
+export 'src/roles.dart';
+export 'src/ruc.dart';
+export 'src/visit_detector.dart';

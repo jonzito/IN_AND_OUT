@@ -1,0 +1,31 @@
+/// Nombres de colecciones de Firestore y rutas de Cloud Storage.
+/// Un solo lugar para que la app, el panel y las reglas no se desalineen.
+abstract final class Collections {
+  static const users = 'users';
+  static const shifts = 'shifts';
+  static const trackBatches = 'trackBatches';
+  static const places = 'places';
+  static const visits = 'visits';
+  static const tasks = 'tasks';
+  static const photos = 'photos';
+  static const orders = 'orders';
+  static const forms = 'forms';
+}
+
+enum PhotoKind { before, after }
+
+abstract final class StoragePaths {
+  /// `photos/<vendedor>/<AAAA-MM-DD>/<visita>_<before|after>.jpg`
+  static String photo({
+    required String sellerId,
+    required DateTime day,
+    required String visitId,
+    required PhotoKind kind,
+  }) {
+    final d =
+        '${day.year.toString().padLeft(4, '0')}-'
+        '${day.month.toString().padLeft(2, '0')}-'
+        '${day.day.toString().padLeft(2, '0')}';
+    return 'photos/$sellerId/$d/${visitId}_${kind.name}.jpg';
+  }
+}

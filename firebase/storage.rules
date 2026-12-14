@@ -1,0 +1,25 @@
+rules_version = '2';
+
+// BORRADOR (Paso 1). Fotos privadas: solo JPEG de hasta 1 MB, cada vendedor
+// sube a su propia carpeta photos/<uid>/... y nadie las ve sin sesión.
+service firebase.storage {
+  match /b/{bucket}/o {
+    // El rol se lee del mismo documento users/{uid} que usa Firestore.
+    function isAdmin() {
+      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    match /photos/{sellerId}/{day}/{file} {
+      allow read: if request.auth != null
+        && (request.auth.uid == sellerId || isAdmin());
+      allow create: if request.auth != null
+        && request.auth.uid == sellerId
+        && request.resource.contentType == 'image/jpeg'
+        && request.resource.size < 1024 * 1024;
+      allow update, delete: if false;
+    }
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

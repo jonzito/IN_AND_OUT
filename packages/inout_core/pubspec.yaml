@@ -1,0 +1,12 @@
+name: inout_core
+description: Modelos, reglas y utilidades compartidas entre la app del vendedor y el panel.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6

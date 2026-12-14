@@ -1,0 +1,16 @@
+# Raíz del repositorio (pub workspace).
+# Agrupa la app del vendedor, el panel del administrador y el paquete compartido,
+# para que `flutter pub get` en esta carpeta instale todo de una sola vez.
+name: in_and_out_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+workspace:
+  - apps/seller_app
+  - apps/admin_panel
+  - packages/inout_core
+
+dev_dependencies:
+  lints: ^6.0.0

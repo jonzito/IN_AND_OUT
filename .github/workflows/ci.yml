@@ -1,0 +1,26 @@
+# Revisa cada cambio: que el código compile sin advertencias y que pasen las pruebas.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed .
+      - run: flutter analyze
+      - run: dart test
+        working-directory: packages/inout_core
+      - run: flutter test
+        working-directory: apps/seller_app
+      - run: flutter test
+        working-directory: apps/admin_panel

@@ -1,0 +1,59 @@
+rules_version = '2';
+
+// BORRADOR (Paso 1). Se prueban con el emulador en el Paso 3 antes de publicar.
+// Principio: todo cerrado por defecto. Un vendedor solo lee y escribe lo suyo;
+// el administrador lee todo. El rol vive en users/{uid}.role y el vendedor
+// no puede cambiárselo.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isActive() { return signedIn() && me().active == true; }
+    function isAdmin() { return isActive() && me().role == 'admin'; }
+    function isSeller() { return isActive() && me().role == 'seller'; }
+    function ownsNew() { return request.resource.data.sellerId == request.auth.uid; }
+    function ownsExisting() { return resource.data.sellerId == request.auth.uid; }
+
+    match /users/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      // Solo el administrador crea usuarios o cambia roles.
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (signedIn() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deviceId']));
+    }
+
+    // Jornadas, paquetes de ruta, visitas, fotos y pedidos: del vendedor que los crea.
+    match /{col}/{id} {
+      allow read: if col in ['shifts', 'trackBatches', 'visits', 'photos', 'orders']
+        && (isAdmin() || (isSeller() && ownsExisting()));
+      allow create: if col in ['shifts', 'trackBatches', 'visits', 'photos', 'orders']
+        && isSeller() && ownsNew();
+      // Los paquetes de ruta no se editan ni se borran: son el registro.
+      allow update: if col in ['shifts', 'visits', 'orders']
+        && isSeller() && ownsExisting() && ownsNew();
+      allow update, delete: if col in ['shifts', 'visits', 'photos', 'orders'] && isAdmin();
+    }
+
+    match /places/{id} {
+      allow read: if isActive();
+      allow create: if isActive() && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    match /tasks/{id} {
+      allow read: if isAdmin() || (isSeller() && resource.data.assignedTo == request.auth.uid);
+      allow create, delete: if isAdmin();
+      // El vendedor solo puede marcar su actividad como terminada.
+      allow update: if isAdmin()
+        || (isSeller() && resource.data.assignedTo == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt']));
+    }
+
+    match /forms/{id} {
+      allow read: if isActive();
+      allow write: if isAdmin();
+    }
+  }
+}
