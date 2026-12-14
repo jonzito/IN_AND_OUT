@@ -1,0 +1,35 @@
+# Dart / Flutter
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+*.iml
+.idea/
+
+# Android
+**/android/local.properties
+**/android/key.properties
+**/android/app/upload-keystore.jks
+*.jks
+*.keystore
+
+# Claves y configuración privada: NUNCA al repositorio
+.env
+.env.*
+**/google-services.json
+**/GoogleService-Info.plist
+**/firebase_options.dart
+.firebaserc
+firebase-debug.log
+firestore-debug.log
+storage-debug.log
+ui-debug.log
+secrets/
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini
