@@ -25,6 +25,11 @@ const sellerModules = <ModuleInfo>[
     'Paso 4',
   ),
   ModuleInfo(
+    'route_map',
+    'Mapa de OpenStreetMap con la ruta del día (puntos GPS crudos unidos), sin API de rutas ni cuotas',
+    'Paso 6',
+  ),
+  ModuleInfo(
     'places',
     'Registro de locales (nombre, RUC, ubicación automática) y búsqueda de locales cercanos',
     'Paso 7',

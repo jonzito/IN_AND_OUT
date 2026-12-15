@@ -15,5 +15,6 @@ export 'src/models/track_batch.dart';
 export 'src/models/track_point.dart';
 export 'src/outbox.dart';
 export 'src/roles.dart';
+export 'src/route.dart';
 export 'src/ruc.dart';
 export 'src/visit_detector.dart';

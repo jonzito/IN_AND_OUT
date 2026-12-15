@@ -7,6 +7,8 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:inout_core/inout_core.dart';
 
 import '../../firebase_options.dart';
+import '../route_map/route_map_module.dart';
+import '../route_map/sqlite_route_store.dart';
 import '../shift/active_shift_store.dart';
 import '../shift/shift_module.dart';
 import '../sync/firestore_sender.dart';
@@ -44,6 +46,7 @@ class TrackingTaskHandler extends TaskHandler {
 
   Shift? _shift;
   OutboxSync? _sync;
+  RouteStore? _route;
   TrackPoint? _lastPoint;
   DateTime _nextFlush = DateTime.now();
   DateTime? _lastSyncOk;
@@ -71,6 +74,7 @@ class TrackingTaskHandler extends TaskHandler {
       sender: FirestoreSender(sellerId: uid),
       sellerId: uid,
     );
+    _route = await _openRoute();
     // El inicio de jornada entra a la cola una sola vez (aunque Android
     // reinicie el servicio).
     final queued = await FlutterForegroundTask.getData<String>(key: _queuedKey);
@@ -128,6 +132,7 @@ class TrackingTaskHandler extends TaskHandler {
           : _filter.classify(fix).withBattery(battery);
       _lastPoint = point;
       await _sync?.enqueuePoint(shift.id, point);
+      await _saveForMap(shift.id, point);
     } finally {
       _sampling = false;
     }
@@ -212,6 +217,29 @@ class TrackingTaskHandler extends TaskHandler {
           '$gps · ${status.pending} por enviar'
           '${_lastError != null ? ' · sin conexión' : ''}',
     );
+  }
+
+  /// Paso 6: copia local de la ruta para el mapa. Si falla, el rastreo y
+  /// el envío siguen igual (el mapa no es crítico).
+  Future<RouteStore?> _openRoute() async {
+    try {
+      final store = await SqliteRouteStore.open();
+      await store.deleteBefore(
+        DateTime.now().subtract(const Duration(days: AppConfig.routeKeepDays)),
+      );
+      return store;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _saveForMap(String shiftId, TrackPoint point) async {
+    if (point.position == null) return;
+    try {
+      await _route?.add(shiftId, point);
+    } catch (_) {
+      // Ver _openRoute: nunca detiene el rastreo.
+    }
   }
 
   Future<int?> _batteryLevel() async {

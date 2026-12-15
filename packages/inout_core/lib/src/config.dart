@@ -17,6 +17,24 @@ abstract final class AppConfig {
   /// R02: puntos con más error que esto no se usan para dibujar la ruta.
   static const maxAccuracyMeters = 30.0;
 
+  /// Paso 6 (mapa): un punto que exigiría ir más rápido que esto desde el
+  /// anterior se toma como salto del GPS y no se dibuja.
+  static const maxRouteSpeedKmh = 150.0;
+
+  /// Paso 6 (mapa): si entre dos puntos pasa más que esto, la ruta se corta
+  /// y el hueco se dibuja punteado (no se sabe por dónde fue).
+  static const routeGapSplit = Duration(minutes: 10);
+
+  /// Paso 6 (mapa): días que el celular guarda su propia ruta para el mapa.
+  static const routeKeepDays = 3;
+
+  /// Paso 6 (mapa): servidor de mapas. Hoy OpenStreetMap (gratis, sin
+  /// tarjeta). Para producción con muchos vendedores se puede cambiar por
+  /// otro proveedor o un servidor propio sin tocar el resto de la app.
+  static const mapTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  static const mapAttribution = '© colaboradores de OpenStreetMap';
+  static const mapAttributionUrl = 'https://www.openstreetmap.org/copyright';
+
   /// R11: radio para mostrar locales cercanos y marcar llegada.
   static const nearbyRadiusMeters = 30.0;
 

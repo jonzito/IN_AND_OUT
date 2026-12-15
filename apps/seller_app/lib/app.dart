@@ -5,6 +5,9 @@ import 'modules/auth/auth_module.dart';
 import 'modules/auth/firebase_auth_service.dart';
 import 'modules/auth/login_page.dart';
 import 'modules/modules.dart';
+import 'modules/route_map/route_map_module.dart';
+import 'modules/route_map/route_map_page.dart';
+import 'modules/route_map/sqlite_route_store.dart';
 import 'modules/shift/foreground_shift_service.dart';
 import 'modules/shift/shift_module.dart';
 import 'modules/shift/shift_panel.dart';
@@ -14,13 +17,25 @@ typedef ShiftServiceFactory = ShiftService Function(AppUser user);
 
 /// App del vendedor. Decide qué pantalla mostrar según la sesión y el perfil.
 class SellerApp extends StatelessWidget {
-  const SellerApp({super.key, this.auth, this.shiftFactory});
+  const SellerApp({
+    super.key,
+    this.auth,
+    this.shiftFactory,
+    this.openRouteStore,
+    this.showMapTiles = true,
+  });
 
   /// Se puede cambiar en las pruebas. En la app real usa Firebase.
   final AuthService? auth;
 
   /// Se puede cambiar en las pruebas. En la app real usa GPS de Android.
   final ShiftServiceFactory? shiftFactory;
+
+  /// Se puede cambiar en las pruebas. En la app real usa SQLite.
+  final RouteStoreOpener? openRouteStore;
+
+  /// En pruebas se apaga para no descargar mapas.
+  final bool showMapTiles;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +47,8 @@ class SellerApp extends StatelessWidget {
       home: AuthGate(
         auth: service,
         shiftFactory: shiftFactory ?? ForegroundShiftService.new,
+        openRouteStore: openRouteStore ?? SqliteRouteStore.open,
+        showMapTiles: showMapTiles,
       ),
     );
   }
@@ -39,10 +56,18 @@ class SellerApp extends StatelessWidget {
 
 /// Puerta de entrada: sin sesión -> login; con sesión -> pantalla según el rol.
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key, required this.auth, required this.shiftFactory});
+  const AuthGate({
+    super.key,
+    required this.auth,
+    required this.shiftFactory,
+    required this.openRouteStore,
+    this.showMapTiles = true,
+  });
 
   final AuthService auth;
   final ShiftServiceFactory shiftFactory;
+  final RouteStoreOpener openRouteStore;
+  final bool showMapTiles;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -73,6 +98,8 @@ class _AuthGateState extends State<AuthGate> {
               auth: auth,
               user: user,
               shiftFactory: widget.shiftFactory,
+              openRouteStore: widget.openRouteStore,
+              showMapTiles: widget.showMapTiles,
             ),
             UserRole.admin => AdminHomePage(auth: auth, user: user),
           },
@@ -90,11 +117,15 @@ class SellerHomePage extends StatefulWidget {
     required this.auth,
     required this.user,
     required this.shiftFactory,
+    required this.openRouteStore,
+    this.showMapTiles = true,
   });
 
   final AuthService auth;
   final AppUser user;
   final ShiftServiceFactory shiftFactory;
+  final RouteStoreOpener openRouteStore;
+  final bool showMapTiles;
 
   @override
   State<SellerHomePage> createState() => _SellerHomePageState();
@@ -125,6 +156,16 @@ class _SellerHomePageState extends State<SellerHomePage> {
     await widget.auth.signOut();
   }
 
+  void _openMap() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => RouteMapPage(
+        openStore: widget.openRouteStore,
+        shiftService: _shift,
+        showTiles: widget.showMapTiles,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -145,6 +186,14 @@ class _SellerHomePageState extends State<SellerHomePage> {
             child: Text('Hola ${widget.user.name}.'),
           ),
           ShiftPanel(service: _shift),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: FilledButton.tonalIcon(
+              onPressed: _openMap,
+              icon: const Icon(Icons.map_outlined),
+              label: const Text('Ver mi ruta de hoy'),
+            ),
+          ),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 16),
             child: Text('Módulos que se construyen paso a paso:'),

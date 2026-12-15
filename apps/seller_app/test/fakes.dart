@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:inout_core/inout_core.dart';
+import 'package:seller_app/modules/route_map/route_map_module.dart';
 import 'package:seller_app/modules/shift/shift_module.dart';
 
 /// Jornada falsa: sin GPS ni Android, para probar las pantallas.
@@ -44,4 +45,24 @@ class FakeShiftService implements ShiftService {
 
   @override
   void dispose() => _states.close();
+}
+
+/// Ruta falsa en memoria (sin SQLite) para probar el mapa.
+class FakeRouteStore implements RouteStore {
+  final Map<String, List<TrackPoint>> byShift = {};
+
+  @override
+  Future<void> add(String shiftId, TrackPoint point) async =>
+      (byShift[shiftId] ??= []).add(point);
+
+  @override
+  Future<List<TrackPoint>> points(String shiftId) async =>
+      List.of(byShift[shiftId] ?? const []);
+
+  @override
+  Future<String?> latestShiftId() async =>
+      byShift.isEmpty ? null : byShift.keys.last;
+
+  @override
+  Future<void> deleteBefore(DateTime time) async {}
 }

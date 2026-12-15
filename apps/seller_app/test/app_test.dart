@@ -70,6 +70,24 @@ void main() {
     expect(find.text('Jornada no iniciada'), findsOneWidget);
   });
 
+  testWidgets('el vendedor abre su ruta de hoy', (tester) async {
+    final auth = FakeAuth()..emit(const SignedIn(_seller));
+    await tester.pumpWidget(
+      SellerApp(
+        auth: auth,
+        shiftFactory: FakeShiftService.new,
+        openRouteStore: () async => FakeRouteStore(),
+        showMapTiles: false,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.text('Ver mi ruta de hoy'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mi ruta de hoy'), findsOneWidget);
+    expect(find.textContaining('Aún no hay puntos'), findsOneWidget);
+  });
+
   testWidgets('el administrador ve su pantalla', (tester) async {
     final auth = FakeAuth()..emit(const SignedIn(_admin));
     await tester.pumpWidget(
