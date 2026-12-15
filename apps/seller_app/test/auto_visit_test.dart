@@ -34,6 +34,12 @@ class _Notes implements VisitNotifier {
   @override
   Future<void> left(String title, String body) async =>
       exits.add('$title | $body');
+
+  final near = <String>[];
+
+  @override
+  Future<void> nearby(String title, String body) async =>
+      near.add('$title | $body');
 }
 
 void main() {
@@ -88,10 +94,97 @@ void main() {
       visits: visits,
       places: FakePlaces()..places.addAll([shopA, shopB]),
       notifier: notes,
+      tasks: tasks,
+      // Estas pruebas cubren el modo opcional "abrir la visita sola".
+      autoCheckIn: true,
       saveState: (json) async => saved = json,
       loadState: () async => saved,
       clock: () => now,
     );
+  });
+
+  group('Paso 8b (flujo de Jon: aviso y el vendedor elige)', () {
+    late AutoVisitWatcher w;
+    // C pegado a A (20 m) con su propia actividad; D sin actividades.
+    final shopC = _place('C', 'Tienda Tres', _north(_a, 20));
+    final shopD = _place('D', 'Tienda Gris', _north(_a, -20));
+
+    setUp(() {
+      tasks.tasks.add(
+        VisitTask.fromMap('t5', {
+          'title': 'Revisar precios',
+          'assignedTo': 'v1',
+          'placeId': 'C',
+        }),
+      );
+      w = AutoVisitWatcher(
+        visits: visits,
+        places: FakePlaces()..places.addAll([shopA, shopB, shopC, shopD]),
+        notifier: notes,
+        tasks: tasks,
+        autoCheckIn: false,
+        saveState: (json) async => saved = json,
+        loadState: () async => saved,
+        clock: () => now,
+      );
+    });
+
+    Future<void> step(LatLng p, int minute) async {
+      now = _t0.add(Duration(minutes: minute));
+      await w.onFix(fix(p, minute), 's1');
+    }
+
+    test(
+      'un solo aviso con los locales cercanos que tienen actividades',
+      () async {
+        await step(_north(_a, 400), 0);
+        expect(notes.near, isEmpty);
+        await step(_a, 1);
+        expect(notes.near.single, startsWith('Tienes 2 locales cerca'));
+        expect(notes.near.single, contains('Tienda Uno (1 actividad)'));
+        expect(notes.near.single, contains('Tienda Tres (1 actividad)'));
+        expect(notes.near.single, isNot(contains('Tienda Gris')));
+        // No abre la visita sola ni repite el aviso.
+        await step(_a, 2);
+        await step(_a, 3);
+        expect(await visits.current(), isNull);
+        expect(notes.near, hasLength(1));
+        expect(notes.arrivals, isEmpty);
+      },
+    );
+
+    test('local sin actividades no suena', () async {
+      tasks.tasks.clear();
+      await step(_a, 0);
+      await step(_a, 1);
+      expect(notes.near, isEmpty);
+    });
+
+    test('visita abierta a mano: anota llegada y avisa al salir', () async {
+      await visits.checkIn(place: shopA, shiftId: 's1', fix: fix(_a, 0));
+      await step(_a, 1);
+      await step(_a, 2);
+      expect((await visits.current())!.visit.arrivedAt, isNotNull);
+      await step(_north(_a, 200), 10);
+      await step(_north(_a, 200), 11);
+      expect(notes.exits.single, contains('con pendientes'));
+    });
+
+    test('el aviso no se repite tras un reinicio del servicio', () async {
+      await step(_a, 1);
+      final again = AutoVisitWatcher(
+        visits: visits,
+        places: FakePlaces()..places.addAll([shopA, shopC]),
+        notifier: notes,
+        tasks: tasks,
+        autoCheckIn: false,
+        saveState: (json) async => saved = json,
+        loadState: () async => saved,
+        clock: () => now,
+      );
+      await again.onFix(fix(_a, 5), 's1');
+      expect(notes.near, hasLength(1));
+    });
   });
 
   test(
@@ -214,6 +307,7 @@ void main() {
       visits: visits,
       places: FakePlaces()..places.add(shopA),
       notifier: notes,
+      autoCheckIn: true,
       saveState: (json) async => saved = json,
       loadState: () async => saved,
       clock: () => now,

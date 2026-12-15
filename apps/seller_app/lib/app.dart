@@ -8,6 +8,7 @@ import 'modules/auth/auth_module.dart';
 import 'modules/auth/firebase_auth_service.dart';
 import 'modules/auth/login_page.dart';
 import 'modules/modules.dart';
+import 'modules/places/nearby_places_panel.dart';
 import 'modules/places/places_page.dart';
 import 'modules/route_map/route_map_module.dart';
 import 'modules/route_map/route_map_page.dart';
@@ -158,6 +159,15 @@ class _SellerHomePageState extends State<SellerHomePage> {
   );
   OpenVisit? _openVisit;
   StreamSubscription<ShiftStatus>? _statusSub;
+  int _visitsDone = 0;
+
+  /// Paso 8b: posiciones de la jornada para "Locales cerca".
+  late final Stream<LatLng> _positions = _shift.watch().expand(
+    (s) => [
+      if (s.lastPoint case TrackPoint(:final lat?, :final lng?))
+        LatLng(lat, lng),
+    ],
+  );
 
   @override
   void initState() {
@@ -167,7 +177,11 @@ class _SellerHomePageState extends State<SellerHomePage> {
     // y salida por GPS): con cada lectura se refresca la tarjeta.
     _statusSub = _shift.watch().listen((_) => unawaited(_refreshVisit()));
     // Paso 8: actividades al día (sin señal se usa la copia guardada).
-    unawaited(_field.tasks.download().then((_) {}, onError: (_) {}));
+    unawaited(
+      _field.tasks.download().then((_) {
+        if (mounted) setState(() => _visitsDone++);
+      }, onError: (_) {}),
+    );
   }
 
   @override
@@ -284,7 +298,12 @@ class _SellerHomePageState extends State<SellerHomePage> {
       _snack('Visita guardada. Se enviará con el próximo envío.');
     }
     final open = await _field.visits.current();
-    if (mounted) setState(() => _openVisit = open);
+    if (mounted) {
+      setState(() {
+        _openVisit = open;
+        _visitsDone++; // vuelve a contar actividades en "Locales cerca"
+      });
+    }
   }
 
   /// No se puede cerrar sesión con la jornada abierta: el GPS seguiría
@@ -310,6 +329,7 @@ class _SellerHomePageState extends State<SellerHomePage> {
         shiftService: _shift,
         showTiles: widget.showMapTiles,
         places: _field.places,
+        loadTasks: _field.tasks.cached,
         onEnter: (place) {
           Navigator.of(context).pop();
           unawaited(_enter(place, null));
@@ -359,9 +379,19 @@ class _SellerHomePageState extends State<SellerHomePage> {
                 onTap: _openVisitPage,
               ),
             ),
+          // Paso 8b: panel principal con los locales cercanos.
+          NearbyPlacesPanel(
+            places: _field.places,
+            location: _field.location,
+            tasks: _field.tasks,
+            positions: _positions,
+            refreshToken: _visitsDone,
+            onEnter: (place, fix) => unawaited(_enter(place, fix)),
+            onSeeAll: _openPlaces,
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: FilledButton.icon(
+            child: FilledButton.tonalIcon(
               onPressed: _openPlaces,
               icon: const Icon(Icons.storefront_outlined),
               label: const Text('Locales y visitas'),

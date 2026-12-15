@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:inout_core/inout_core.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../photos/photos_module.dart';
@@ -59,6 +62,10 @@ class FirestorePlacesRepository implements PlacesRepository {
       address: address,
     );
     final data = {...place.toMap(), 'hasPhoto': true};
+    // Paso 8b: copia de la fachada para las tarjetas (sin gastar lecturas).
+    try {
+      await _savePhoto(place.id, photo.jpeg);
+    } catch (_) {}
     // Primero la copia local (para verlo ya), luego la cola de envío.
     await (await _mine).insert('my_places', {
       'id': place.id,
@@ -101,6 +108,50 @@ class FirestorePlacesRepository implements PlacesRepository {
       (p) => p.position,
       radiusMeters: radiusMeters,
     );
+  }
+
+  /// Carpeta con las fachadas ya vistas (no se vuelven a descargar).
+  Future<Directory> _photoDir() async {
+    final base = await getApplicationSupportDirectory();
+    final dir = Directory('${base.path}/place_photos');
+    await dir.create(recursive: true);
+    return dir;
+  }
+
+  Future<void> _savePhoto(String placeId, Uint8List jpeg) async {
+    final dir = await _photoDir();
+    final tmp = File('${dir.path}/$placeId.tmp');
+    await tmp.writeAsBytes(jpeg, flush: true);
+    await tmp.rename('${dir.path}/$placeId.jpg');
+  }
+
+  final _photoLoads = <String, Future<Uint8List?>>{};
+
+  @override
+  Future<Uint8List?> facadePhoto(String placeId) =>
+      _photoLoads[placeId] ??= _loadPhoto(placeId).then((b) {
+        // Si falló (sin señal), se reintenta la próxima vez.
+        if (b == null) _photoLoads.remove(placeId);
+        return b;
+      });
+
+  Future<Uint8List?> _loadPhoto(String placeId) async {
+    try {
+      final f = File('${(await _photoDir()).path}/$placeId.jpg');
+      if (await f.exists()) return await f.readAsBytes();
+      final snap = await _db
+          .collection(Collections.placePhotos)
+          .doc(placeId)
+          .get()
+          .timeout(const Duration(seconds: 15));
+      final b64 = snap.data()?['jpg'];
+      if (b64 is! String) return null;
+      final jpeg = base64Decode(b64);
+      await _savePhoto(placeId, jpeg);
+      return jpeg;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<List<Place>> _fromServer(List<String> cells) async {

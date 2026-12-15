@@ -41,6 +41,12 @@ class VisitTask {
   bool appliesTo(String visitPlaceId) =>
       !done && (placeId == null || placeId == visitPlaceId);
 
+  /// Paso 8b: actividades PROGRAMADAS para un local (las que el
+  /// administrador le puso a ese local). Las generales (sin local) no
+  /// cuentan: un local sin actividades propias se muestra en gris.
+  static int countFor(String placeId, Iterable<VisitTask> tasks) =>
+      tasks.where((t) => !t.done && t.placeId == placeId).length;
+
   VisitTask markDone() => VisitTask(
     id: id,
     title: title,

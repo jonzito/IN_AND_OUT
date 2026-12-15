@@ -155,6 +155,39 @@ void main() {
     expect(find.textContaining('Inicia la jornada'), findsOneWidget);
   });
 
+  testWidgets('Paso 8b: "Locales cerca" en la pantalla principal', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final tasks = FakeTasks();
+    await pumpApp(tester, tasks: tasks);
+    // Sin actividades: sale en gris.
+    expect(find.text('Locales cerca'), findsOneWidget);
+    expect(find.text('Tienda Uno'), findsOneWidget);
+    expect(find.text('Sin actividades'), findsOneWidget);
+
+    // El administrador le pone 2 actividades: al actualizar se cuentan.
+    for (final id in ['t1', 't2']) {
+      tasks.tasks.add(
+        VisitTask.fromMap(id, {
+          'title': 'Actividad $id',
+          'assignedTo': 'v1',
+          'placeId': places.places.first.id,
+        }),
+      );
+    }
+    await tester.tap(find.byTooltip('Actualizar locales cerca'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 actividades'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Entrar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Actividad t1'), findsOneWidget);
+    expect(find.text('Fotos de antes'), findsOneWidget);
+  });
+
   testWidgets('Paso 8: actividades en la visita y aviso si faltan', (
     tester,
   ) async {

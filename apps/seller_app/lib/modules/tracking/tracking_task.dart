@@ -263,6 +263,7 @@ class TrackingTaskHandler extends TaskHandler {
         ),
         places: FirestorePlacesRepository(sellerId: uid, queue: queue),
         notifier: LocalVisitNotifier(),
+        tasks: tasks,
         saveState: (json) =>
             FlutterForegroundTask.saveData(key: _presenceKey, value: json),
         loadState: () =>

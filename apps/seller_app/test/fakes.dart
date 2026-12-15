@@ -163,6 +163,11 @@ class FakePlaces implements PlacesRepository {
     double radiusMeters = AppConfig.placesSearchRadiusMeters,
   }) async =>
       nearby(position, places, (p) => p.position, radiusMeters: radiusMeters);
+
+  final facades = <String, Uint8List>{};
+
+  @override
+  Future<Uint8List?> facadePhoto(String placeId) async => facades[placeId];
 }
 
 /// GPS fijo en [here].

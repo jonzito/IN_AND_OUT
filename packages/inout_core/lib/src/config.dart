@@ -49,9 +49,20 @@ abstract final class AppConfig {
   // ---------------------------------------------------------------------
 
   /// Al llegar a un local (30 m, 2 lecturas) la app abre la visita sola.
-  /// Poner false para solo anotar la llegada en la visita que abra el
-  /// vendedor a mano.
-  static const autoCheckIn = true;
+  /// Paso 8b (decisión de Jon): NO. Suena un aviso con los locales cercanos
+  /// que tienen actividades y el vendedor elige a cuál entrar. La llegada y
+  /// la salida del GPS se siguen anotando en la visita que él abra.
+  static const autoCheckIn = false;
+
+  /// Paso 8b: al pasar a esta distancia de locales con actividades suena
+  /// UN aviso ("Tienes 3 locales cerca con actividades"). Cada local avisa
+  /// una sola vez por jornada.
+  static const nearbyAlertRadiusMeters = 50.0;
+
+  /// Paso 8b: radio de la lista "Locales cerca" de la pantalla principal y
+  /// distancia que hay que moverse para que se vuelva a pedir.
+  static const homePlacesRadiusMeters = 300.0;
+  static const homePlacesRefreshMeters = 100.0;
 
   /// El servicio de la jornada guarda en el celular los locales a esta
   /// distancia para detectar llegadas sin señal.

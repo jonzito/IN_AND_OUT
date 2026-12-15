@@ -89,6 +89,9 @@ service cloud.firestore {
         && isIsoTime(request.resource.data.capturedAt)
         && (!('jpg' in request.resource.data) || request.resource.data.jpg.size() <= 700000);
       allow update: if col == 'placePhotos' && isActive() && ownsExisting() && isResend();
+      // Paso 8b: la fachada se muestra en "Locales cerca" a todos los
+      // vendedores activos (los locales también los ven todos).
+      allow read: if col == 'placePhotos' && isActive();
       allow update: if col == 'orders'
         && isSeller() && ownsExisting() && ownsNew();
       allow update, delete: if col in ['shifts', 'visits', 'photos', 'placePhotos', 'orders'] && isAdmin();

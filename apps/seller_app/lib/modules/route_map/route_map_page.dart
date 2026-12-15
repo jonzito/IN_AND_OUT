@@ -27,6 +27,7 @@ class RouteMapPage extends StatefulWidget {
     this.showTiles = true,
     this.places,
     this.onEnter,
+    this.loadTasks,
   });
 
   final RouteStoreOpener openStore;
@@ -37,6 +38,10 @@ class RouteMapPage extends StatefulWidget {
 
   /// Paso 8: "Entrar" desde el mapa.
   final void Function(Place place)? onEnter;
+
+  /// Paso 8b: actividades guardadas (los locales sin actividades se ven
+  /// en gris).
+  final Future<List<VisitTask>> Function()? loadTasks;
 
   /// En pruebas se apaga para no descargar mapas.
   final bool showTiles;
@@ -53,6 +58,7 @@ class _RouteMapPageState extends State<RouteMapPage> {
   bool _mapReady = false;
   StreamSubscription<ShiftStatus>? _sub;
   List<Nearby<Place>> _nearby = const [];
+  Map<String, int> _counts = const {};
   LatLng? _placesCenter;
   bool _loadingPlaces = false;
 
@@ -109,10 +115,18 @@ class _RouteMapPageState extends State<RouteMapPage> {
         here,
         radiusMeters: AppConfig.mapPlacesRadiusMeters,
       );
+      var tasks = const <VisitTask>[];
+      try {
+        tasks = await widget.loadTasks?.call() ?? const [];
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _nearby = found;
         _placesCenter = here;
+        _counts = {
+          for (final n in found)
+            n.item.id: VisitTask.countFor(n.item.id, tasks),
+        };
       });
     } catch (_) {
       // Sin locales el mapa sigue sirviendo para la ruta.
@@ -138,6 +152,11 @@ class _RouteMapPageState extends State<RouteMapPage> {
               const SizedBox(height: 4),
               Text('RUC ${place.ruc}'),
               if (place.address != null) Text(place.address!),
+              Text(switch (_counts[place.id] ?? 0) {
+                0 => 'Sin actividades',
+                1 => '1 actividad',
+                final c => '$c actividades',
+              }),
               Text('A ${formatDistance(n.meters)} de tu último punto'),
               if (onEnter != null) ...[
                 const SizedBox(height: 16),
@@ -277,7 +296,10 @@ class _RouteMapPageState extends State<RouteMapPage> {
                     onTap: () => _showPlace(n),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: scheme.tertiary,
+                        // Paso 8b: en gris si no tiene actividades.
+                        color: (_counts[n.item.id] ?? 0) > 0
+                            ? scheme.tertiary
+                            : Colors.grey,
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 2),
                       ),

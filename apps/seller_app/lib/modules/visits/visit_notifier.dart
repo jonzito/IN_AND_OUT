@@ -5,6 +5,9 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 abstract interface class VisitNotifier {
   Future<void> arrived(String title, String body);
   Future<void> left(String title, String body);
+
+  /// Paso 8b: locales cercanos con actividades.
+  Future<void> nearby(String title, String body);
 }
 
 /// Avisos reales de Android (suenan y vibran, aparte de la notificación
@@ -15,13 +18,15 @@ class LocalVisitNotifier implements VisitNotifier {
 
   static const _arrivedId = 801;
   static const _leftId = 802;
+  static const _nearbyId = 803;
 
   static const _details = NotificationDetails(
     android: AndroidNotificationDetails(
       'inout_visits',
       'Llegada y salida de locales',
       channelDescription:
-          'Avisa al llegar a un local y si al salir quedan pendientes.',
+          'Avisa si hay locales con actividades cerca y si al salir de '
+          'uno quedan pendientes.',
       importance: Importance.high,
       priority: Priority.high,
       // Tocar el aviso abre la app.
@@ -57,4 +62,8 @@ class LocalVisitNotifier implements VisitNotifier {
 
   @override
   Future<void> left(String title, String body) => _show(_leftId, title, body);
+
+  @override
+  Future<void> nearby(String title, String body) =>
+      _show(_nearbyId, title, body);
 }

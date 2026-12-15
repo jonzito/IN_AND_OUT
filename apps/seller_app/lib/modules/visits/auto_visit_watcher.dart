@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:inout_core/inout_core.dart';
 
 import '../places/places_module.dart';
+import '../tasks/tasks_module.dart';
 import 'visit_notifier.dart';
 import 'visits_module.dart';
 
@@ -14,12 +15,14 @@ import 'visits_module.dart';
 /// 1. Mantiene en memoria los locales a 1 km (los pide a Firestore solo al
 ///    moverse 400 m o cada 30 min; sin señal usa la copia del celular).
 /// 2. [PresenceTracker] decide la llegada (30 m) y la salida (50 m).
-/// 3. Al LLEGAR: abre la visita sola (hora de llegada del GPS) y avisa.
-///    Si ya había una visita abierta en otro local, la cierra ("se fue sin
-///    terminarla").
-/// 4. Al SALIR: anota la hora de salida y, si quedan actividades o fotos,
-///    avisa. Si la app abrió la visita sola, no se tocó nada y estuvo pocos
-///    minutos, solo pasaba por ahí: se cierra sin aviso.
+/// 3. Paso 8b (flujo de Jon): al pasar cerca (50 m) de locales con
+///    actividades programadas suena UN aviso con cuántos son; cada local
+///    avisa una vez por jornada. Los locales sin actividades no suenan (en
+///    la pantalla salen en gris). El vendedor elige a cuál entra.
+/// 4. Al LLEGAR al local de la visita abierta: anota la hora de llegada del
+///    GPS. (Con [autoCheckIn] = true, además abre la visita sola.)
+/// 5. Al SALIR: anota la hora de salida y, si quedan actividades o fotos,
+///    avisa.
 ///
 /// Nunca lanza errores: el rastreo de la jornada no se puede detener.
 class AutoVisitWatcher {
@@ -27,6 +30,8 @@ class AutoVisitWatcher {
     required this.visits,
     required this.places,
     required this.notifier,
+    this.tasks,
+    this.autoCheckIn = AppConfig.autoCheckIn,
     required this.saveState,
     required this.loadState,
     PresenceTracker? tracker,
@@ -37,6 +42,12 @@ class AutoVisitWatcher {
   final VisitsService visits;
   final PlacesRepository places;
   final VisitNotifier notifier;
+
+  /// Paso 8b: actividades guardadas en el celular (para el aviso).
+  final TasksRepository? tasks;
+
+  /// Abrir la visita sola al llegar (hoy no: ver [AppConfig.autoCheckIn]).
+  final bool autoCheckIn;
 
   /// Guardan el estado (en qué local está) por si Android reinicia el
   /// servicio a mitad de una visita.
@@ -51,6 +62,7 @@ class AutoVisitWatcher {
   DateTime? _placesAt;
   String? _shiftId;
   bool _restored = false;
+  final _alerted = <String>{};
 
   /// Locales que se están vigilando (para pruebas).
   List<Place> get watchedPlaces => _places;
@@ -61,8 +73,13 @@ class AutoVisitWatcher {
       await _restore(shiftId);
       await _refreshPlaces(fix.position);
       final event = _tracker.add(fix, _places);
+      await _nearbyAlert(fix);
       await saveState(
-        jsonEncode({'shift': _shiftId, 'tracker': _tracker.toMap()}),
+        jsonEncode({
+          'shift': _shiftId,
+          'tracker': _tracker.toMap(),
+          'alerted': _alerted.toList(),
+        }),
       );
       if (event == null) return null;
       switch (event.type) {
@@ -85,8 +102,12 @@ class AutoVisitWatcher {
       final m = raw == null
           ? null
           : (jsonDecode(raw) as Map).cast<String, Object?>();
+      _alerted.clear();
       if (m != null && m['shift'] == shiftId) {
         _tracker.restore((m['tracker'] as Map).cast<String, Object?>());
+        _alerted.addAll([
+          for (final id in (m['alerted'] as List?) ?? const []) '$id',
+        ]);
       } else {
         _tracker.reset(); // jornada nueva: se empieza de cero
       }
@@ -118,6 +139,42 @@ class AutoVisitWatcher {
     }
   }
 
+  /// Paso 8b: un solo aviso con los locales cercanos que tienen
+  /// actividades y aún no avisaron en esta jornada.
+  Future<void> _nearbyAlert(GeoFix fix) async {
+    final repo = tasks;
+    if (repo == null) return;
+    if (fix.isMocked || fix.accuracyMeters > AppConfig.maxAccuracyMeters) {
+      return;
+    }
+    final close = nearby(
+      fix.position,
+      _places,
+      (p) => p.position,
+      radiusMeters: AppConfig.nearbyAlertRadiusMeters,
+    );
+    if (close.isEmpty) return;
+    final all = await repo.cached();
+    final fresh = <(Place, int)>[
+      for (final n in close)
+        if (!_alerted.contains(n.item.id))
+          (n.item, VisitTask.countFor(n.item.id, all)),
+    ].where((e) => e.$2 > 0).toList();
+    if (fresh.isEmpty) return;
+    _alerted.addAll([for (final (p, _) in fresh) p.id]);
+    final total = fresh.fold<int>(0, (a, e) => a + e.$2);
+    await notifier.nearby(
+      fresh.length == 1
+          ? '${fresh.first.$1.name}: ${_acts(total)}'
+          : 'Tienes ${fresh.length} locales cerca con actividades',
+      fresh.length == 1
+          ? 'Estás cerca. Abre la app y toca Entrar.'
+          : [for (final (p, n) in fresh) '${p.name} (${_acts(n)})'].join(', '),
+    );
+  }
+
+  static String _acts(int n) => n == 1 ? '1 actividad' : '$n actividades';
+
   Place? _place(String id) => _places.where((p) => p.id == id).firstOrNull;
 
   Future<void> _arrived(PresenceEvent e, GeoFix fix, String shiftId) async {
@@ -129,13 +186,14 @@ class AutoVisitWatcher {
       await visits.markPresence(arrivedAt: e.time, returned: true);
       return;
     }
+    // Paso 8b: el vendedor elige a qué local entra (no se abre sola).
+    if (!autoCheckIn) return;
     String? closedName;
     if (open != null) {
       // Llegó a otro local con una visita abierta: se fue sin terminarla.
       await visits.finish(reason: VisitEndReason.leftPlace);
       closedName = open.visit.placeName;
     }
-    if (!AppConfig.autoCheckIn) return;
     await visits.checkIn(
       place: place,
       shiftId: shiftId,

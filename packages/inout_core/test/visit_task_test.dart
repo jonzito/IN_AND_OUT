@@ -72,4 +72,10 @@ void main() {
     expect(back.placeId, 'A');
     expect(back.done, isFalse);
   });
+
+  test('Paso 8b: cuenta solo las programadas para ese local', () {
+    final all = [general, oneShop, optional, done];
+    expect(VisitTask.countFor('A', all), 1);
+    expect(VisitTask.countFor('B', all), 0);
+  });
 }

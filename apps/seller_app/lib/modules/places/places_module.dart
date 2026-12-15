@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:inout_core/inout_core.dart';
 
 import '../photos/photos_module.dart';
@@ -21,6 +23,10 @@ abstract interface class PlacesRepository {
     LatLng position, {
     double radiusMeters = AppConfig.placesSearchRadiusMeters,
   });
+
+  /// Paso 8b: foto de la fachada (la que se tomó al registrar el local),
+  /// para las tarjetas de "Locales cerca". Null si no hay o no hay señal.
+  Future<Uint8List?> facadePhoto(String placeId);
 }
 
 /// Ubicación puntual para las pantallas (aparte del GPS de la jornada).
