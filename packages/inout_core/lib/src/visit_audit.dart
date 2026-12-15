@@ -164,13 +164,17 @@ List<PhotoFlag> auditPlacePhoto({
   required DateTime capturedAt,
   DateTime? exifAt,
   GeoFix? fix,
+  bool retake = false,
 }) {
   final flags = <PhotoFlag>[];
   final tol = AppConfig.photoClockTolerance;
-  if (capturedAt.isAfter(place.createdAt.add(tol))) {
+  // Panel admin: una foto que se vuelve a tomar no se compara con la hora
+  // del registro (puede ser días después); sí con la cámara y el lugar.
+  if (!retake && capturedAt.isAfter(place.createdAt.add(tol))) {
     flags.add(PhotoFlag.outsideVisit);
   }
-  if (place.createdAt.difference(capturedAt) > AppConfig.placePhotoMaxGap) {
+  if (!retake &&
+      place.createdAt.difference(capturedAt) > AppConfig.placePhotoMaxGap) {
     flags.add(PhotoFlag.farFromForm);
   }
   if (exifAt != null &&

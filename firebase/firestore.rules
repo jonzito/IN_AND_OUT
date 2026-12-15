@@ -84,8 +84,13 @@ service cloud.firestore {
       allow update: if col == 'photos' && isSeller() && ownsExisting() && isResend();
       // Paso 7: foto obligatoria de la fachada al registrar un local
       // (id = id del local). Igual que las fotos de visita: no se edita.
+      // Panel admin: si el administrador la borró (hasPhoto false en el
+      // local), cualquier vendedor activo la vuelve a tomar. Si el local ya
+      // tiene foto, nadie la reemplaza.
       allow create: if col == 'placePhotos' && isActive() && ownsNew()
         && request.resource.data.placeId == id
+        && (!exists(/databases/$(database)/documents/places/$(id))
+            || get(/databases/$(database)/documents/places/$(id)).data.get('hasPhoto', true) == false)
         && isIsoTime(request.resource.data.capturedAt)
         && (!('jpg' in request.resource.data) || request.resource.data.jpg.size() <= 700000);
       allow update: if col == 'placePhotos' && isActive() && ownsExisting() && isResend();
@@ -109,12 +114,29 @@ service cloud.firestore {
         && request.resource.data.lat is number && request.resource.data.lng is number
         && request.resource.data.gh6 is string && request.resource.data.gh6.size() == 6;
       allow update: if isAdmin()
-        || (isActive() && resource.data.createdBy == request.auth.uid && isResend());
+        || (isActive() && resource.data.createdBy == request.auth.uid && isResend())
+        || photoRetaken(id);
+      // El panel no borra el documento: lo marca con deleted = true, así
+      // las visitas viejas conservan el nombre del local.
       allow delete: if isAdmin();
     }
 
-    // Paso 8: actividades precargadas por el administrador (por ahora a mano
-    // en la consola). assignedTo = uid del vendedor o 'all' (todos).
+    // Panel admin: el vendedor avisa que volvió a tomar la foto de la
+    // fachada. Solo puede poner hasPhoto = true y la hora de la foto, y solo
+    // si la foto ya está guardada (o llega en el mismo envío).
+    function photoRetaken(id) {
+      return isActive()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['hasPhoto', 'photoAt', 'receivedAt', 'sentAt'])
+        && request.resource.data.hasPhoto == true
+        && isIsoTime(request.resource.data.photoAt)
+        && existsAfter(/databases/$(database)/documents/placePhotos/$(id))
+        && (resource.data.get('hasPhoto', true) == false
+            || request.resource.data.photoAt == resource.data.get('photoAt', ''));
+    }
+
+    // Paso 8: actividades precargadas por el administrador (desde el panel
+    // web o a mano en la consola). assignedTo = uid del vendedor o 'all' (todos).
     match /tasks/{id} {
       allow read: if isAdmin()
         || (isSeller() && (resource.data.assignedTo == request.auth.uid

@@ -25,8 +25,17 @@ abstract interface class PlacesRepository {
   });
 
   /// Paso 8b: foto de la fachada (la que se tomó al registrar el local),
-  /// para las tarjetas de "Locales cerca". Null si no hay o no hay señal.
-  Future<Uint8List?> facadePhoto(String placeId);
+  /// para las tarjetas de "Locales cerca". Null si no hay, si el
+  /// administrador la borró ([Place.hasPhoto] false) o si no hay señal.
+  Future<Uint8List?> facadePhoto(Place place);
+
+  /// Panel admin: el administrador borró la foto de la fachada y el
+  /// vendedor la vuelve a tomar. Se envía con la cola (cada 5 minutos).
+  Future<Place> retakeFacade({
+    required Place place,
+    required CapturedPhoto photo,
+    GeoFix? photoFix,
+  });
 }
 
 /// Ubicación puntual para las pantallas (aparte del GPS de la jornada).

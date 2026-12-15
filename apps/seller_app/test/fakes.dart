@@ -167,7 +167,25 @@ class FakePlaces implements PlacesRepository {
   final facades = <String, Uint8List>{};
 
   @override
-  Future<Uint8List?> facadePhoto(String placeId) async => facades[placeId];
+  Future<Uint8List?> facadePhoto(Place place) async =>
+      place.hasPhoto ? facades[place.id] : null;
+
+  /// Fotos de fachada que se volvieron a tomar (panel admin).
+  final retaken = <String>[];
+
+  @override
+  Future<Place> retakeFacade({
+    required Place place,
+    required CapturedPhoto photo,
+    GeoFix? photoFix,
+  }) async {
+    retaken.add(place.id);
+    facades[place.id] = photo.jpeg;
+    final updated = place.withNewPhoto(photo.capturedAt);
+    final i = places.indexWhere((p) => p.id == place.id);
+    if (i >= 0) places[i] = updated;
+    return updated;
+  }
 }
 
 /// GPS fijo en [here].

@@ -61,7 +61,7 @@ class FirestorePlacesRepository implements PlacesRepository {
       fix: fix,
       address: address,
     );
-    final data = {...place.toMap(), 'hasPhoto': true};
+    final data = place.toMap();
     // Paso 8b: copia de la fachada para las tarjetas (sin gastar lecturas).
     try {
       await _savePhoto(place.id, photo.jpeg);
@@ -102,9 +102,11 @@ class FirestorePlacesRepository implements PlacesRepository {
     for (final p in await _fromLocal(cells)) {
       byId.putIfAbsent(p.id, () => p);
     }
+    // Panel admin: los eliminados se quitan después de juntar ambas listas,
+    // así la copia local de este celular no los vuelve a mostrar.
     return nearby(
       position,
-      byId.values,
+      byId.values.where((p) => !p.deleted),
       (p) => p.position,
       radiusMeters: radiusMeters,
     );
@@ -118,40 +120,120 @@ class FirestorePlacesRepository implements PlacesRepository {
     return dir;
   }
 
-  Future<void> _savePhoto(String placeId, Uint8List jpeg) async {
+  /// Nombre del archivo guardado. Si la foto se volvió a tomar, lleva la
+  /// hora de la foto nueva: así la vieja no se sigue mostrando.
+  static String _photoFile(String placeId, String? photoAt) {
+    final t = photoAt == null ? null : DateTime.tryParse(photoAt);
+    return t == null ? placeId : '${placeId}_${t.millisecondsSinceEpoch}';
+  }
+
+  Future<void> _savePhoto(
+    String placeId,
+    Uint8List jpeg, {
+    String? photoAt,
+  }) async {
     final dir = await _photoDir();
-    final tmp = File('${dir.path}/$placeId.tmp');
+    final name = _photoFile(placeId, photoAt);
+    final tmp = File('${dir.path}/$name.tmp');
     await tmp.writeAsBytes(jpeg, flush: true);
-    await tmp.rename('${dir.path}/$placeId.jpg');
+    await tmp.rename('${dir.path}/$name.jpg');
+  }
+
+  /// Borra las copias guardadas de la fachada de [placeId].
+  Future<void> _forgetPhotos(String placeId) async {
+    final dir = await _photoDir();
+    await for (final f in dir.list()) {
+      final name = f.uri.pathSegments.last;
+      if (name == '$placeId.jpg' || name.startsWith('${placeId}_')) {
+        await f.delete();
+      }
+    }
   }
 
   final _photoLoads = <String, Future<Uint8List?>>{};
 
   @override
-  Future<Uint8List?> facadePhoto(String placeId) =>
-      _photoLoads[placeId] ??= _loadPhoto(placeId).then((b) {
-        // Si falló (sin señal), se reintenta la próxima vez.
-        if (b == null) _photoLoads.remove(placeId);
-        return b;
-      });
+  Future<Uint8List?> facadePhoto(Place place) {
+    if (!place.hasPhoto) {
+      // El administrador la borró: fuera la copia guardada.
+      _photoLoads.removeWhere((k, _) => k.startsWith(place.id));
+      return _forgetPhotos(place.id).then((_) => null, onError: (_) => null);
+    }
+    final key = _photoFile(place.id, place.photoAt);
+    return _photoLoads[key] ??= _loadPhoto(place).then((b) {
+      // Si falló (sin señal), se reintenta la próxima vez.
+      if (b == null) _photoLoads.remove(key);
+      return b;
+    });
+  }
 
-  Future<Uint8List?> _loadPhoto(String placeId) async {
+  Future<Uint8List?> _loadPhoto(Place place) async {
     try {
-      final f = File('${(await _photoDir()).path}/$placeId.jpg');
+      final name = _photoFile(place.id, place.photoAt);
+      final f = File('${(await _photoDir()).path}/$name.jpg');
       if (await f.exists()) return await f.readAsBytes();
       final snap = await _db
           .collection(Collections.placePhotos)
-          .doc(placeId)
+          .doc(place.id)
           .get()
           .timeout(const Duration(seconds: 15));
       final b64 = snap.data()?['jpg'];
       if (b64 is! String) return null;
       final jpeg = base64Decode(b64);
-      await _savePhoto(placeId, jpeg);
+      await _forgetPhotos(place.id);
+      await _savePhoto(place.id, jpeg, photoAt: place.photoAt);
       return jpeg;
     } catch (_) {
       return null;
     }
+  }
+
+  @override
+  Future<Place> retakeFacade({
+    required Place place,
+    required CapturedPhoto photo,
+    GeoFix? photoFix,
+  }) async {
+    final updated = place.withNewPhoto(photo.capturedAt);
+    try {
+      await _forgetPhotos(place.id);
+      await _savePhoto(place.id, photo.jpeg, photoAt: updated.photoAt);
+    } catch (_) {}
+    // Si el local es de este celular, su copia local también cambia.
+    final db = await _mine;
+    final rows = await db.query(
+      'my_places',
+      where: 'id = ?',
+      whereArgs: [place.id],
+    );
+    if (rows.isNotEmpty) {
+      await db.update(
+        'my_places',
+        {'data': jsonEncode(updated.toMap())},
+        where: 'id = ?',
+        whereArgs: [place.id],
+      );
+    }
+    // Primero la foto, luego el aviso en el local (las reglas revisan
+    // que la foto ya exista).
+    await queue.put(
+      collection: Collections.placePhotos,
+      docId: place.id,
+      merge: false,
+      data: placePhotoDoc(
+        place: place,
+        photo: photo,
+        fix: photoFix,
+        sellerId: sellerId,
+        retake: true,
+      ),
+    );
+    await queue.put(
+      collection: Collections.places,
+      docId: place.id,
+      data: Place.photoRetakenUpdate(photo.capturedAt),
+    );
+    return updated;
   }
 
   Future<List<Place>> _fromServer(List<String> cells) async {
@@ -206,14 +288,20 @@ class FirestorePlacesRepository implements PlacesRepository {
 }
 
 /// Documento de la foto de fachada (colección `placePhotos`, id = local).
+///
+/// [sellerId] = quien la toma (si se vuelve a tomar puede ser otro vendedor
+/// distinto del que registró el local); [retake] marca que se volvió a tomar.
 Map<String, Object?> placePhotoDoc({
   required Place place,
   required CapturedPhoto photo,
   GeoFix? fix,
+  String? sellerId,
+  bool retake = false,
 }) => {
-  'sellerId': place.createdBy,
+  'sellerId': sellerId ?? place.createdBy,
   'placeId': place.id,
   'kind': 'place',
+  if (retake) 'retake': true,
   'capturedAt': photo.capturedAt.toUtc().toIso8601String(),
   if (photo.exifAt != null) 'exifAt': photo.exifAt!.toUtc().toIso8601String(),
   if (fix != null) ...fix.toMap(),
@@ -226,6 +314,7 @@ Map<String, Object?> placePhotoDoc({
       capturedAt: photo.capturedAt,
       exifAt: photo.exifAt,
       fix: fix,
+      retake: retake,
     ))
       f.name,
   ],

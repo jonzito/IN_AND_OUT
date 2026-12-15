@@ -2,6 +2,35 @@ import 'package:inout_core/inout_core.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('panel: actividad nueva se lee igual en el celular', () {
+    expect(VisitTask.validateTitle(' a '), isNotNull);
+    expect(VisitTask.validateTitle('Revisar exhibición'), isNull);
+    final doc = VisitTask.newDoc(
+      title: '  Revisar   exhibición ',
+      assignedTo: VisitTask.everyone,
+      createdBy: 'admin1',
+      at: DateTime.utc(2026, 12, 15),
+      placeId: 'p1',
+      everyVisit: true,
+    );
+    expect(doc['status'], 'pending');
+    final t = VisitTask.fromMap('t1', doc);
+    expect(t.title, 'Revisar exhibición');
+    expect(t.placeId, 'p1');
+    expect(t.everyVisit, isTrue);
+    expect(t.required, isTrue);
+    expect(t.done, isFalse);
+    final general = VisitTask.newDoc(
+      title: 'Cobrar',
+      assignedTo: 'v1',
+      createdBy: 'admin1',
+      at: DateTime.utc(2026, 12, 15),
+      required: false,
+    );
+    expect(general.containsKey('placeId'), isFalse);
+    expect(VisitTask.fromMap('t2', general).required, isFalse);
+  });
+
   final general = VisitTask.fromMap('t1', {
     'title': ' Revisar exhibición ',
     'assignedTo': 'all',

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:inout_core/inout_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../photos/photos_module.dart';
 import '../tasks/tasks_module.dart';
 import 'places_module.dart';
 import 'places_page.dart' show formatDistance;
@@ -13,12 +14,16 @@ import 'places_page.dart' show formatDistance;
 /// Cada tarjeta: foto de la fachada, nombre y cuántas actividades programó
 /// el administrador para ese local. Los que no tienen actividades salen en
 /// gris, pero también se puede entrar (visita no programada).
+///
+/// Panel admin: si el administrador borró la foto de la fachada, la tarjeta
+/// avisa "Falta la foto de la fachada" con un botón para tomarla de nuevo.
 class NearbyPlacesPanel extends StatefulWidget {
   const NearbyPlacesPanel({
     super.key,
     required this.places,
     required this.location,
     required this.tasks,
+    required this.camera,
     required this.onEnter,
     required this.onSeeAll,
     this.positions,
@@ -28,6 +33,7 @@ class NearbyPlacesPanel extends StatefulWidget {
   final PlacesRepository places;
   final LocationProbe location;
   final TasksRepository tasks;
+  final PhotoCapture camera;
   final void Function(Place place, GeoFix? fix) onEnter;
   final VoidCallback onSeeAll;
 
@@ -54,6 +60,7 @@ class _NearbyPlacesPanelState extends State<NearbyPlacesPanel> {
   String? _message;
   StreamSubscription<LatLng>? _sub;
   final _photos = <String, Future<Uint8List?>>{};
+  String? _retaking; // id del local cuya fachada se está fotografiando
 
   @override
   void initState() {
@@ -130,6 +137,43 @@ class _NearbyPlacesPanelState extends State<NearbyPlacesPanel> {
     });
   }
 
+  /// Foto de fachada que el administrador pidió volver a tomar.
+  Future<void> _retake(Place place) async {
+    if (_retaking != null) return;
+    setState(() => _retaking = place.id);
+    try {
+      final photo = await widget.camera.take();
+      if (photo == null || !mounted) return;
+      final fix = await widget.location.current();
+      final updated = await widget.places.retakeFacade(
+        place: place,
+        photo: photo,
+        photoFix: fix,
+      );
+      if (!mounted) return;
+      setState(() {
+        _near = [
+          for (final n in _near)
+            n.item.id == place.id ? Nearby(updated, n.meters) : n,
+        ];
+        _photos[place.id] = Future.value(photo.jpeg);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Foto de la fachada guardada. Se envía con la cola.'),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo guardar la foto.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _retaking = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -171,10 +215,12 @@ class _NearbyPlacesPanelState extends State<NearbyPlacesPanel> {
             _PlaceCard(
               near: n,
               count: _counts[n.item.id] ?? 0,
-              photo: _photos[n.item.id] ??= widget.places.facadePhoto(
-                n.item.id,
-              ),
+              photo: _photos[n.item.id] ??= widget.places.facadePhoto(n.item),
               onEnter: () => widget.onEnter(n.item, _fix),
+              onRetake: n.item.hasPhoto || _retaking != null
+                  ? null
+                  : () => unawaited(_retake(n.item)),
+              retaking: _retaking == n.item.id,
             ),
           Align(
             alignment: Alignment.centerRight,
@@ -195,12 +241,18 @@ class _PlaceCard extends StatelessWidget {
     required this.count,
     required this.photo,
     required this.onEnter,
+    this.onRetake,
+    this.retaking = false,
   });
 
   final Nearby<Place> near;
   final int count;
   final Future<Uint8List?> photo;
   final VoidCallback onEnter;
+
+  /// Solo si falta la foto de la fachada (la borró el administrador).
+  final VoidCallback? onRetake;
+  final bool retaking;
 
   @override
   Widget build(BuildContext context) {
@@ -268,6 +320,31 @@ class _PlaceCard extends StatelessWidget {
                     'A ${formatDistance(near.meters)}',
                     style: text.bodySmall?.copyWith(color: muted),
                   ),
+                  if (!near.item.hasPhoto)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: retaking
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : TextButton.icon(
+                              style: TextButton.styleFrom(
+                                foregroundColor: scheme.error,
+                                padding: EdgeInsets.zero,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: onRetake,
+                              icon: const Icon(
+                                Icons.add_a_photo_outlined,
+                                size: 18,
+                              ),
+                              label: const Text(
+                                'Falta la foto de la fachada: tomar foto',
+                              ),
+                            ),
+                    ),
                 ],
               ),
             ),

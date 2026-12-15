@@ -188,6 +188,36 @@ void main() {
     expect(find.text('Fotos de antes'), findsOneWidget);
   });
 
+  testWidgets('panel admin: falta la foto de la fachada y se vuelve a tomar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpApp(tester);
+    expect(find.textContaining('Falta la foto'), findsNothing);
+
+    // El administrador borra la foto desde el panel.
+    final p = places.places.first;
+    places.places[0] = Place.fromMap(p.id, {
+      ...p.toMap(),
+      ...Place.photoRemovedUpdate(adminId: 'a1', at: DateTime(2026)),
+    });
+    await tester.tap(find.byTooltip('Actualizar locales cerca'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Falta la foto de la fachada: tomar foto'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Falta la foto de la fachada: tomar foto'));
+    await tester.pumpAndSettle();
+    expect(places.retaken, [p.id]);
+    expect(places.places.first.hasPhoto, isTrue);
+    expect(find.textContaining('Falta la foto'), findsNothing);
+    expect(find.textContaining('Foto de la fachada guardada'), findsOneWidget);
+  });
+
   testWidgets('Paso 8: actividades en la visita y aviso si faltan', (
     tester,
   ) async {

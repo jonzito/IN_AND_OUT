@@ -18,6 +18,7 @@ jobs:
       # La configuración real de Firebase no se sube a GitHub (.gitignore).
       # Para compilar las pruebas se usa una copia de ejemplo sin datos reales.
       - run: cp apps/seller_app/lib/firebase_options.example.dart apps/seller_app/lib/firebase_options.dart
+      - run: cp apps/admin_panel/lib/firebase_options.example.dart apps/admin_panel/lib/firebase_options.dart
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed .
       - run: flutter analyze

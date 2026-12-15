@@ -384,6 +384,7 @@ class _SellerHomePageState extends State<SellerHomePage> {
             places: _field.places,
             location: _field.location,
             tasks: _field.tasks,
+            camera: _field.camera,
             positions: _positions,
             refreshToken: _visitsDone,
             onEnter: (place, fix) => unawaited(_enter(place, fix)),

@@ -60,6 +60,29 @@ void main() {
       expect(back.accuracyMeters, 5);
     });
 
+    test('foto de fachada y eliminado (panel)', () {
+      final p = _place();
+      expect(p.toMap()['hasPhoto'], isTrue);
+      expect(p.toMap().containsKey('deleted'), isFalse);
+      // Locales viejos sin el campo: se asume que tienen foto.
+      final old = {...p.toMap()}..remove('hasPhoto');
+      expect(Place.fromMap(p.id, old).hasPhoto, isTrue);
+      final removed = Place.fromMap(p.id, {
+        ...p.toMap(),
+        ...Place.photoRemovedUpdate(adminId: 'a', at: _t0),
+      });
+      expect(removed.hasPhoto, isFalse);
+      final retaken = removed.withNewPhoto(_t0);
+      expect(retaken.hasPhoto, isTrue);
+      expect(retaken.photoAt, _t0.toUtc().toIso8601String());
+      expect(Place.photoRetakenUpdate(_t0)['photoAt'], retaken.photoAt);
+      final gone = Place.fromMap(p.id, {
+        ...p.toMap(),
+        ...Place.deletedUpdate(adminId: 'a', at: _t0),
+      });
+      expect(gone.deleted, isTrue);
+    });
+
     test('valida el formulario', () {
       expect(Place.validateName(' a '), isNotNull);
       expect(Place.validateName('Tienda'), isNull);
@@ -281,6 +304,29 @@ void main() {
           fix: _at(_north(500)),
         ),
         [PhotoFlag.farFromForm, PhotoFlag.exifMismatch, PhotoFlag.farFromPlace],
+      );
+    });
+
+    test('foto vuelta a tomar días después: solo se revisa el lugar', () {
+      final p = _place();
+      final later = _t0.add(const Duration(days: 3));
+      expect(
+        auditPlacePhoto(
+          place: p,
+          capturedAt: later,
+          fix: _at(_north(8)),
+          retake: true,
+        ),
+        isEmpty,
+      );
+      expect(
+        auditPlacePhoto(
+          place: p,
+          capturedAt: later,
+          fix: _at(_north(500)),
+          retake: true,
+        ),
+        [PhotoFlag.farFromPlace],
       );
     });
   });

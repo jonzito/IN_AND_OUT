@@ -83,6 +83,36 @@ class VisitTask {
     'status': done ? 'done' : 'pending',
   };
 
+  /// Panel: revisa el título de una actividad nueva. Devuelve el error a
+  /// mostrar o null si está bien.
+  static String? validateTitle(String input) {
+    final t = input.trim();
+    if (t.length < 3) return 'Escribe qué debe hacer el vendedor';
+    if (t.length > 120) return 'Máximo 120 letras';
+    return null;
+  }
+
+  /// Panel: documento de una actividad nueva (colección `tasks`).
+  /// [placeId] null = en cualquier local; [assignedTo] = uid o [everyone].
+  static Map<String, Object?> newDoc({
+    required String title,
+    required String assignedTo,
+    required String createdBy,
+    required DateTime at,
+    String? placeId,
+    bool everyVisit = false,
+    bool required = true,
+  }) => {
+    'title': title.trim().replaceAll(RegExp(r'\s+'), ' '),
+    'assignedTo': assignedTo,
+    'placeId': ?placeId,
+    'everyVisit': everyVisit,
+    'required': required,
+    'status': 'pending',
+    'createdBy': createdBy,
+    'createdAt': at.toUtc().toIso8601String(),
+  };
+
   /// Lo que el vendedor envía al terminar una actividad de una sola vez.
   /// Las reglas solo le dejan cambiar estos campos.
   static Map<String, Object?> doneUpdate({

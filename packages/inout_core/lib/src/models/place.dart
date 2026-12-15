@@ -16,6 +16,9 @@ class Place {
     required this.createdAt,
     this.accuracyMeters,
     this.address,
+    this.hasPhoto = true,
+    this.photoAt,
+    this.deleted = false,
   });
 
   /// Crea un local nuevo desde el formulario. Limpia el nombre y el RUC.
@@ -56,6 +59,18 @@ class Place {
   /// Referencia opcional (calle, esquina).
   final String? address;
 
+  /// Panel: false cuando el administrador borró la foto de la fachada y
+  /// el vendedor debe tomarla de nuevo.
+  final bool hasPhoto;
+
+  /// Hora de la foto de fachada vigente (solo si se volvió a tomar). Sirve
+  /// para que los celulares sepan que la foto guardada ya no sirve.
+  final String? photoAt;
+
+  /// Panel: el administrador lo eliminó. Se oculta en la app y el panel,
+  /// pero el documento queda para que las visitas viejas sigan teniendo nombre.
+  final bool deleted;
+
   /// Celda geohash de 6 letras: para buscar locales cercanos en Firestore.
   String get gh6 => Geohash.encode(position);
 
@@ -89,6 +104,9 @@ class Place {
     if (address != null) 'address': address,
     'createdBy': createdBy,
     'createdAt': createdAt.toUtc().toIso8601String(),
+    'hasPhoto': hasPhoto,
+    if (photoAt != null) 'photoAt': photoAt,
+    if (deleted) 'deleted': true,
   };
 
   factory Place.fromMap(String id, Map<String, Object?> map) => Place(
@@ -103,7 +121,51 @@ class Place {
     address: map['address'] as String?,
     createdBy: map['createdBy'] as String,
     createdAt: DateTime.parse(map['createdAt'] as String),
+    // Locales anteriores al panel no traen el campo: tenían foto.
+    hasPhoto: map['hasPhoto'] != false,
+    photoAt: map['photoAt'] as String?,
+    deleted: map['deleted'] == true,
   );
+
+  /// Copia con la foto de fachada nueva (el vendedor la volvió a tomar).
+  Place withNewPhoto(DateTime at) => Place(
+    id: id,
+    name: name,
+    ruc: ruc,
+    position: position,
+    createdBy: createdBy,
+    createdAt: createdAt,
+    accuracyMeters: accuracyMeters,
+    address: address,
+    photoAt: at.toUtc().toIso8601String(),
+  );
+
+  /// Lo que el vendedor envía al volver a tomar la foto (las reglas solo le
+  /// dejan cambiar estos campos, y solo si el administrador la había borrado).
+  static Map<String, Object?> photoRetakenUpdate(DateTime at) => {
+    'hasPhoto': true,
+    'photoAt': at.toUtc().toIso8601String(),
+  };
+
+  /// Lo que el panel escribe al borrar la foto de la fachada.
+  static Map<String, Object?> photoRemovedUpdate({
+    required String adminId,
+    required DateTime at,
+  }) => {
+    'hasPhoto': false,
+    'photoRemovedBy': adminId,
+    'photoRemovedAt': at.toUtc().toIso8601String(),
+  };
+
+  /// Lo que el panel escribe al eliminar el local.
+  static Map<String, Object?> deletedUpdate({
+    required String adminId,
+    required DateTime at,
+  }) => {
+    'deleted': true,
+    'deletedBy': adminId,
+    'deletedAt': at.toUtc().toIso8601String(),
+  };
 
   /// Coincide con lo que el vendedor escribe en el buscador (nombre o RUC).
   bool matches(String query) {
