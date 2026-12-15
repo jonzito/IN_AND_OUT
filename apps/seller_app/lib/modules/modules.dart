@@ -9,16 +9,20 @@ class ModuleInfo {
 
 const sellerModules = <ModuleInfo>[
   ModuleInfo('auth', 'Login, rol y sesión del vendedor', 'Paso 3'),
-  ModuleInfo('shift', 'Iniciar y terminar la jornada', 'Paso 4'),
+  ModuleInfo(
+    'shift',
+    'Iniciar y terminar la jornada; cierre automático tras la hora de salida + horas extra',
+    'Paso 4',
+  ),
   ModuleInfo(
     'tracking',
-    'GPS en segundo plano cada minuto (servicio en primer plano con notificación "Jornada activa"), filtro de precisión y pulsos',
+    'GPS en segundo plano cada minuto (servicio en primer plano con notificación "Jornada activa"), máxima precisión y pulsos',
     'Paso 4',
   ),
   ModuleInfo(
     'sync',
-    'Cola local en SQLite, envío por paquetes cada 15 minutos, reintentos',
-    'Paso 5',
+    'Cola única en SQLite para todo (GPS, jornada, formularios, fotos): envío junto cada 5 minutos y reintentos',
+    'Paso 4',
   ),
   ModuleInfo(
     'places',

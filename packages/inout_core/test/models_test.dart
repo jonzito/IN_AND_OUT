@@ -35,6 +35,21 @@ void main() {
     expect(falso.isUsableForRoute, isFalse);
   });
 
+  test('pulso y sin señal guardan precisión y batería', () {
+    final p = TrackPoint.pulse(
+      DateTime.utc(2026),
+      accuracyMeters: 6.04,
+      battery: 77,
+    );
+    final back = TrackPoint.fromMap(p.toMap());
+    expect(back.isPulse, isTrue);
+    expect(back.accuracyMeters, 6.0);
+    expect(back.battery, 77);
+    final nf = TrackPoint.fromMap(TrackPoint.noFix(DateTime.utc(2026)).toMap());
+    expect(nf.noFix, isTrue);
+    expect(nf.isUsableForRoute, isFalse);
+  });
+
   test('AppUser guarda el rol como texto', () {
     const u = AppUser(
       id: 'u1',

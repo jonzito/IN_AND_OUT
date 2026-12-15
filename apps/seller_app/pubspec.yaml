@@ -17,6 +17,11 @@ dependencies:
   firebase_auth: ^7.2.0
   cloud_firestore: ^7.3.0
   google_sign_in: ^7.2.0
+  flutter_foreground_task: ^11.0.3
+  geolocator: ^14.2.0
+  sqflite: ^2.4.7
+  battery_plus: ^7.1.2
+  permission_handler: ^13.1.1
 
 dev_dependencies:
   flutter_test:

@@ -9,7 +9,8 @@ plugins {
 
 android {
     namespace = "com.inandout.seller_app"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler pide compilar con Android 37 (no cambia en qué celulares funciona).
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

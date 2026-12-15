@@ -3,8 +3,16 @@ abstract final class AppConfig {
   /// R01: lectura de GPS cada minuto.
   static const gpsInterval = Duration(seconds: 60);
 
-  /// R01: si se movió menos que esto, se guarda solo un pulso.
+  /// R01: si se movió menos que esto (o menos que el error del GPS en ese
+  /// momento, lo que sea mayor), se guarda solo un pulso "sigo aquí".
   static const minMovementMeters = 15.0;
+
+  /// Máxima precisión: en cada lectura el GPS se escucha hasta este tiempo y
+  /// se queda con la mejor posición (la de menor error).
+  static const gpsSampleWindow = Duration(seconds: 20);
+
+  /// Si una posición llega con este error o menos, no se espera más.
+  static const gpsGoodAccuracyMeters = 8.0;
 
   /// R02: puntos con más error que esto no se usan para dibujar la ruta.
   static const maxAccuracyMeters = 30.0;
@@ -18,8 +26,31 @@ abstract final class AppConfig {
   /// Lecturas seguidas necesarias para confirmar llegada o salida.
   static const confirmReadings = 2;
 
-  /// R04: cada cuánto se envía el paquete de ruta.
-  static const syncInterval = Duration(minutes: 15);
+  /// R04: cada cuánto se envía TODO lo pendiente (ruta, jornada, visitas,
+  /// formularios, fotos) en una sola tanda. Decisión de Jon: 5 minutos.
+  /// Valores probados: 3, 5 o 15 minutos.
+  static const syncInterval = Duration(minutes: 5);
+
+  /// Si un envío falla (sin señal), se reintenta con esta frecuencia hasta
+  /// que vuelva la conexión.
+  static const syncRetryInterval = Duration(minutes: 1);
+
+  /// Tope de puntos por paquete de ruta (un documento de Firestore admite
+  /// hasta 1 MB; 500 puntos son unos 50 KB).
+  static const maxPointsPerBatch = 500;
+
+  /// Tope de operaciones por envío a Firestore (el límite real es 500).
+  static const maxWritesPerCommit = 400;
+
+  /// Jornada: hora de salida por defecto (hasta que el panel la defina por
+  /// vendedor). Formato 24 h.
+  static const defaultShiftEndHour = 18;
+  static const defaultShiftEndMinute = 0;
+
+  /// Jornada: horas extra permitidas después de la hora de salida. Pasado
+  /// ese margen la app cierra la jornada sola ("cierre automático").
+  /// Poner Duration.zero para cerrar justo a la hora de salida.
+  static const maxOvertime = Duration(hours: 2);
 
   /// R04: tiempo máximo aceptado para que los datos lleguen al panel.
   static const maxDeliveryDelay = Duration(hours: 3);

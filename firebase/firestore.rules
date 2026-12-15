@@ -28,10 +28,28 @@ service cloud.firestore {
     match /{col}/{id} {
       allow read: if col in ['shifts', 'trackBatches', 'visits', 'photos', 'orders']
         && (isAdmin() || (isSeller() && ownsExisting()));
-      allow create: if col in ['shifts', 'trackBatches', 'visits', 'photos', 'orders']
+      allow create: if col in ['shifts', 'visits', 'photos', 'orders']
         && isSeller() && ownsNew();
+      // Paso 4: paquete de ruta con tope de 500 puntos (ver AppConfig).
+      allow create: if col == 'trackBatches' && isSeller() && ownsNew()
+        && request.resource.data.points is list
+        && request.resource.data.points.size() <= 500
+        && request.resource.data.count == request.resource.data.points.size();
       // Los paquetes de ruta no se editan ni se borran: son el registro.
-      allow update: if col in ['shifts', 'visits', 'orders']
+      // Única excepción: si el celular reenvía el MISMO paquete (se cortó la
+      // señal a mitad del envío), solo puede cambiar la hora de llegada.
+      allow update: if col == 'trackBatches' && isSeller() && ownsExisting()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['receivedAt']);
+      // Jornada: el vendedor solo puede cerrarla (no cambiar su inicio) y,
+      // una vez cerrada, ya no la puede tocar (salvo un reenvío idéntico).
+      allow update: if col == 'shifts' && isSeller() && ownsExisting() && ownsNew()
+        && (
+          (resource.data.status == 'active'
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'endedAt', 'endReason', 'endBattery', 'receivedAt']))
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['receivedAt'])
+        );
+      allow update: if col in ['visits', 'orders']
         && isSeller() && ownsExisting() && ownsNew();
       allow update, delete: if col in ['shifts', 'visits', 'photos', 'orders'] && isAdmin();
     }

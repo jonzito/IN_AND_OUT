@@ -5,13 +5,22 @@ import 'modules/auth/auth_module.dart';
 import 'modules/auth/firebase_auth_service.dart';
 import 'modules/auth/login_page.dart';
 import 'modules/modules.dart';
+import 'modules/shift/foreground_shift_service.dart';
+import 'modules/shift/shift_module.dart';
+import 'modules/shift/shift_panel.dart';
+
+/// Crea el servicio de jornada de un vendedor (en pruebas se usa uno falso).
+typedef ShiftServiceFactory = ShiftService Function(AppUser user);
 
 /// App del vendedor. Decide qué pantalla mostrar según la sesión y el perfil.
 class SellerApp extends StatelessWidget {
-  const SellerApp({super.key, this.auth});
+  const SellerApp({super.key, this.auth, this.shiftFactory});
 
   /// Se puede cambiar en las pruebas. En la app real usa Firebase.
   final AuthService? auth;
+
+  /// Se puede cambiar en las pruebas. En la app real usa GPS de Android.
+  final ShiftServiceFactory? shiftFactory;
 
   @override
   Widget build(BuildContext context) {
@@ -20,16 +29,20 @@ class SellerApp extends StatelessWidget {
       title: 'in and out',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: const Color(0xFF0B6E4F)),
-      home: AuthGate(auth: service),
+      home: AuthGate(
+        auth: service,
+        shiftFactory: shiftFactory ?? ForegroundShiftService.new,
+      ),
     );
   }
 }
 
 /// Puerta de entrada: sin sesión -> login; con sesión -> pantalla según el rol.
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key, required this.auth});
+  const AuthGate({super.key, required this.auth, required this.shiftFactory});
 
   final AuthService auth;
+  final ShiftServiceFactory shiftFactory;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -55,7 +68,12 @@ class _AuthGateState extends State<AuthGate> {
           SignedOut() => LoginPage(auth: auth),
           NoAccess(:final email) => NoAccessPage(auth: auth, email: email),
           SignedIn(:final user) => switch (user.role) {
-            UserRole.seller => SellerHomePage(auth: auth, user: user),
+            UserRole.seller => SellerHomePage(
+              key: ValueKey(user.id),
+              auth: auth,
+              user: user,
+              shiftFactory: widget.shiftFactory,
+            ),
             UserRole.admin => AdminHomePage(auth: auth, user: user),
           },
         };
@@ -64,28 +82,72 @@ class _AuthGateState extends State<AuthGate> {
   }
 }
 
-/// Inicio del vendedor: por ahora lista los módulos que se irán construyendo.
-class SellerHomePage extends StatelessWidget {
-  const SellerHomePage({super.key, required this.auth, required this.user});
+/// Inicio del vendedor: jornada arriba y, debajo, los módulos que se irán
+/// construyendo.
+class SellerHomePage extends StatefulWidget {
+  const SellerHomePage({
+    super.key,
+    required this.auth,
+    required this.user,
+    required this.shiftFactory,
+  });
 
   final AuthService auth;
   final AppUser user;
+  final ShiftServiceFactory shiftFactory;
+
+  @override
+  State<SellerHomePage> createState() => _SellerHomePageState();
+}
+
+class _SellerHomePageState extends State<SellerHomePage> {
+  late final ShiftService _shift = widget.shiftFactory(widget.user);
+
+  @override
+  void dispose() {
+    _shift.dispose();
+    super.dispose();
+  }
+
+  /// No se puede cerrar sesión con la jornada abierta: el GPS seguiría
+  /// enviando datos sin dueño.
+  Future<void> _signOut() async {
+    final status = await _shift.load();
+    if (status.isActive) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Primero termina la jornada para cerrar sesión.'),
+        ),
+      );
+      return;
+    }
+    await widget.auth.signOut();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('in and out · Vendedor'),
-        actions: [_SignOutButton(auth: auth)],
+        actions: [
+          IconButton(
+            tooltip: 'Cerrar sesión',
+            icon: const Icon(Icons.logout),
+            onPressed: _signOut,
+          ),
+        ],
       ),
       body: ListView(
         children: [
           Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              'Hola ${user.name}. Perfil: vendedor.\n'
-              'Módulos que se construyen paso a paso:',
-            ),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Text('Hola ${widget.user.name}.'),
+          ),
+          ShiftPanel(service: _shift),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Text('Módulos que se construyen paso a paso:'),
           ),
           for (final m in sellerModules)
             ListTile(

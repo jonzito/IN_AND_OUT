@@ -5,6 +5,8 @@ import 'package:inout_core/inout_core.dart';
 import 'package:seller_app/app.dart';
 import 'package:seller_app/modules/auth/auth_module.dart';
 
+import 'fakes.dart';
+
 /// Login falso para probar las pantallas sin conectarse a Firebase.
 class FakeAuth implements AuthService {
   final _states = StreamController<AuthState>.broadcast();
@@ -49,30 +51,39 @@ const _admin = AppUser(
 
 void main() {
   testWidgets('sin sesión muestra el login', (tester) async {
-    await tester.pumpWidget(SellerApp(auth: FakeAuth()));
+    await tester.pumpWidget(
+      SellerApp(auth: FakeAuth(), shiftFactory: FakeShiftService.new),
+    );
     await tester.pump();
     expect(find.text('Entrar'), findsOneWidget);
     expect(find.text('Entrar con Google'), findsOneWidget);
   });
 
-  testWidgets('el vendedor ve sus módulos', (tester) async {
+  testWidgets('el vendedor ve su jornada', (tester) async {
     final auth = FakeAuth()..emit(const SignedIn(_seller));
-    await tester.pumpWidget(SellerApp(auth: auth));
+    await tester.pumpWidget(
+      SellerApp(auth: auth, shiftFactory: FakeShiftService.new),
+    );
+    await tester.pump();
     await tester.pump();
     expect(find.text('in and out · Vendedor'), findsOneWidget);
-    expect(find.text('tracking'), findsOneWidget);
+    expect(find.text('Jornada no iniciada'), findsOneWidget);
   });
 
   testWidgets('el administrador ve su pantalla', (tester) async {
     final auth = FakeAuth()..emit(const SignedIn(_admin));
-    await tester.pumpWidget(SellerApp(auth: auth));
+    await tester.pumpWidget(
+      SellerApp(auth: auth, shiftFactory: FakeShiftService.new),
+    );
     await tester.pump();
     expect(find.text('in and out · Administrador'), findsOneWidget);
   });
 
   testWidgets('sin perfil no tiene acceso', (tester) async {
     final auth = FakeAuth()..emit(const NoAccess('intruso@gmail.com'));
-    await tester.pumpWidget(SellerApp(auth: auth));
+    await tester.pumpWidget(
+      SellerApp(auth: auth, shiftFactory: FakeShiftService.new),
+    );
     await tester.pump();
     expect(find.textContaining('no tiene acceso'), findsOneWidget);
   });
