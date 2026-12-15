@@ -7,12 +7,18 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:inout_core/inout_core.dart';
 
 import '../../firebase_options.dart';
+import '../places/firestore_places_repository.dart';
 import '../route_map/route_map_module.dart';
 import '../route_map/sqlite_route_store.dart';
 import '../shift/active_shift_store.dart';
 import '../shift/shift_module.dart';
 import '../sync/file_outbox_inbox.dart';
 import '../sync/sync_module.dart';
+import '../tasks/firestore_tasks_repository.dart';
+import '../visits/auto_visit_watcher.dart';
+import '../visits/queue_visits_service.dart';
+import '../visits/visit_local_store.dart';
+import '../visits/visit_notifier.dart';
 import 'geolocator_gps_source.dart';
 
 /// Punto de entrada del servicio en primer plano ("Jornada activa").
@@ -38,6 +44,7 @@ abstract final class TrackingMsg {
 /// la hora de salida + horas extra.
 class TrackingTaskHandler extends TaskHandler {
   static const _queuedKey = 'shiftStartQueued';
+  static const _presenceKey = 'presence';
 
   final _gps = GeolocatorGpsSource();
   final _filter = MovementFilter();
@@ -46,6 +53,7 @@ class TrackingTaskHandler extends TaskHandler {
   Shift? _shift;
   OutboxSync? _sync;
   RouteStore? _route;
+  AutoVisitWatcher? _watcher;
   TrackPoint? _lastPoint;
   DateTime _nextFlush = DateTime.now();
   DateTime? _lastSyncOk;
@@ -70,6 +78,7 @@ class TrackingTaskHandler extends TaskHandler {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? shift.sellerId;
     _sync = await openOutboxSync(uid);
     _route = await _openRoute();
+    _watcher = _openWatcher(uid);
     // El inicio de jornada entra a la cola una sola vez (aunque Android
     // reinicie el servicio).
     final queued = await FlutterForegroundTask.getData<String>(key: _queuedKey);
@@ -128,6 +137,7 @@ class TrackingTaskHandler extends TaskHandler {
       _lastPoint = point;
       await _sync?.enqueuePoint(shift.id, point);
       await _saveForMap(shift.id, point);
+      if (fix != null) await _watchPresence(shift.id, fix);
     } finally {
       _sampling = false;
     }
@@ -165,6 +175,14 @@ class TrackingTaskHandler extends TaskHandler {
     final sync = _sync;
     if (shift == null || sync == null || _ending) return;
     _ending = true;
+    // Paso 8: si quedó una visita abierta, viaja cerrada en el envío final
+    // (también cuando la jornada se cierra sola por la hora).
+    try {
+      final visits = _watcher?.visits;
+      if (visits != null && await visits.current() != null) {
+        await visits.finish(reason: VisitEndReason.shiftEnded);
+      }
+    } catch (_) {}
     final ended = shift.end(
       now: DateTime.now(),
       reason: reason,
@@ -225,6 +243,49 @@ class TrackingTaskHandler extends TaskHandler {
       return store;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Paso 8: llegada y salida automáticas de los locales. Las pantallas y
+  /// este servicio dejan los datos en el mismo buzón de la cola.
+  AutoVisitWatcher? _openWatcher(String uid) {
+    try {
+      final queue = LazyDocQueue();
+      final tasks = FirestoreTasksRepository(sellerId: uid, queue: queue);
+      // Actividades al día al empezar (si no hay señal, se usa la copia).
+      unawaited(tasks.download().then((_) {}, onError: (_) {}));
+      return AutoVisitWatcher(
+        visits: QueueVisitsService(
+          sellerId: uid,
+          store: SqliteVisitLocalStore(),
+          queue: queue,
+          taskRepo: tasks,
+        ),
+        places: FirestorePlacesRepository(sellerId: uid, queue: queue),
+        notifier: LocalVisitNotifier(),
+        saveState: (json) =>
+            FlutterForegroundTask.saveData(key: _presenceKey, value: json),
+        loadState: () =>
+            FlutterForegroundTask.getData<String>(key: _presenceKey),
+      );
+    } catch (_) {
+      return null; // sin detección automática, el resto sigue igual
+    }
+  }
+
+  Future<void> _watchPresence(String shiftId, GpsFix fix) async {
+    try {
+      await _watcher?.onFix(
+        GeoFix(
+          position: LatLng(fix.lat, fix.lng),
+          accuracyMeters: fix.accuracyMeters,
+          time: fix.time,
+          isMocked: fix.isMocked,
+        ),
+        shiftId,
+      );
+    } catch (_) {
+      // Nunca detiene el rastreo.
     }
   }
 

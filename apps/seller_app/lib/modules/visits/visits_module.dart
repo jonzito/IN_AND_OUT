@@ -5,18 +5,44 @@ import 'package:inout_core/inout_core.dart';
 import '../photos/photos_module.dart';
 
 /// Contrato de visitas (Paso 7): entrar a un local, tomar fotos de antes y
-/// después y terminar la visita (formulario). La detección automática de
-/// llegada y salida por GPS (VisitDetector) se conecta en el Paso 8.
+/// después y terminar la visita (formulario).
+///
+/// Paso 8: el servicio de la jornada detecta la llegada y la salida por GPS
+/// (ver `AutoVisitWatcher`): abre la visita solo, anota llegada y salida y
+/// avisa si al salir quedan actividades o fotos pendientes.
 abstract interface class VisitsService {
   /// Visita abierta (se retoma si se cerró la app), o null.
   Future<OpenVisit?> current();
 
   /// Abre una visita en [place]. Falla si ya hay otra abierta.
+  /// Paso 8: [auto] = la abre la app al detectar la llegada; [arrivedAt] =
+  /// hora de llegada del GPS (también es la hora de entrada).
   Future<OpenVisit> checkIn({
     required Place place,
     required String shiftId,
     required GeoFix? fix,
+    bool auto = false,
+    DateTime? arrivedAt,
   });
+
+  /// Paso 8: anota en la visita abierta la llegada o la salida que detectó
+  /// el GPS. [returned] = volvió al local después de salir.
+  Future<void> markPresence({
+    DateTime? arrivedAt,
+    DateTime? leftAt,
+    bool returned = false,
+  });
+
+  /// Paso 8: actividades que tocan en la visita abierta.
+  Future<List<VisitTask>> tasks();
+
+  /// Paso 8: ids de las actividades ya hechas en la visita abierta.
+  Future<Set<String>> doneTasks();
+
+  Future<void> setTaskDone(String taskId, bool done);
+
+  /// Paso 8: lo que falta en la visita abierta (null si no hay visita).
+  Future<VisitPending?> pending();
 
   /// Guarda una foto en el celular (aún no se envía: se puede borrar).
   Future<StoredPhoto> addPhoto(

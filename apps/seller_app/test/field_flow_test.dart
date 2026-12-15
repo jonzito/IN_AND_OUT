@@ -37,7 +37,11 @@ void main() {
   late MemoryDocQueue queue;
   late FakeShiftService shift;
 
-  Future<void> pumpApp(WidgetTester tester, {bool shiftActive = true}) async {
+  Future<void> pumpApp(
+    WidgetTester tester, {
+    bool shiftActive = true,
+    FakeTasks? tasks,
+  }) async {
     places = FakePlaces();
     queue = MemoryDocQueue();
     await places.register(
@@ -66,6 +70,7 @@ void main() {
           places: places,
           location: FakeLocation(_shop),
           queue: queue,
+          tasks: tasks,
         ),
       ),
     );
@@ -148,6 +153,55 @@ void main() {
     await tester.tap(find.text('Entrar'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Inicia la jornada'), findsOneWidget);
+  });
+
+  testWidgets('Paso 8: actividades en la visita y aviso si faltan', (
+    tester,
+  ) async {
+    final tasks = FakeTasks([
+      VisitTask.fromMap('t1', {
+        'title': 'Revisar exhibición',
+        'assignedTo': 'all',
+        'everyVisit': true,
+      }),
+      VisitTask.fromMap('t2', {
+        'title': 'Preguntar por la promo',
+        'assignedTo': 'v1',
+        'required': false,
+      }),
+    ]);
+    // Pantalla alta para ver fotos y actividades sin desplazar.
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpApp(tester, tasks: tasks);
+    expect(tasks.downloads, 1);
+    await openPlaces(tester);
+    await tester.tap(find.text('Entrar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Actividades'), findsOneWidget);
+    expect(find.text('0/2'), findsOneWidget);
+    await tester.tap(find.text('Tomar foto').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tomar foto').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Preguntar por la promo'));
+    await tester.pumpAndSettle();
+    expect(find.text('1/2'), findsOneWidget);
+
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Terminar visita y enviar'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('¿Terminar sin 1 actividad?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Terminar'));
+    await tester.pumpAndSettle();
+
+    final closed = queue.docs.last.data;
+    expect(closed['tasksDone'], ['t2']);
+    expect(closed['tasksPending'], ['t1']);
+    expect(closed['flags'], contains('pendingTasks'));
   });
 
   testWidgets('visita completa: entrar, fotos y terminar', (tester) async {

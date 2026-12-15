@@ -29,7 +29,9 @@ enum VisitFlag {
   photosTooClose('Fotos de antes y después tomadas casi a la vez'),
   missingPhotos('Faltan fotos de antes o de después'),
   photoFlags('Alguna foto quedó marcada'),
-  notClosedBySeller('La visita no la cerró el vendedor');
+  notClosedBySeller('La visita no la cerró el vendedor'),
+  finishedAway('Terminó la visita después de irse del local'),
+  pendingTasks('Quedaron actividades sin hacer');
 
   const VisitFlag(this.label);
   final String label;
@@ -66,8 +68,16 @@ class VisitAudit {
 /// - La foto debe tomarse cerca del local.
 /// - Antes y después no pueden tomarse todas seguidas, y la visita no puede
 ///   durar casi nada.
-VisitAudit auditVisit(Visit visit, List<VisitPhoto> photos) {
+VisitAudit auditVisit(
+  Visit visit,
+  List<VisitPhoto> photos, {
+  int pendingTasks = 0,
+}) {
   assert(!visit.isOpen, 'Solo se revisan visitas cerradas');
+  // Paso 8: solo pasó por ahí (la app abrió la visita sola y no hizo nada).
+  if (visit.endReason == VisitEndReason.passedBy) {
+    return const VisitAudit(visitFlags: [], photoFlags: {});
+  }
   final formAt = visit.checkOutAt ?? DateTime.now();
   final tol = AppConfig.photoClockTolerance;
   final photoFlags = <String, List<PhotoFlag>>{};
@@ -137,6 +147,12 @@ VisitAudit auditVisit(Visit visit, List<VisitPhoto> photos) {
   if (visit.endReason != null && visit.endReason != VisitEndReason.manual) {
     visitFlags.add(VisitFlag.notClosedBySeller);
   }
+  // Paso 8: se fue del local (GPS) y llenó el formulario mucho después.
+  final left = visit.leftAt;
+  if (left != null && formAt.difference(left) > AppConfig.photoFormMaxGap) {
+    visitFlags.add(VisitFlag.finishedAway);
+  }
+  if (pendingTasks > 0) visitFlags.add(VisitFlag.pendingTasks);
   return VisitAudit(visitFlags: visitFlags, photoFlags: photoFlags);
 }
 

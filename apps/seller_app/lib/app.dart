@@ -157,17 +157,31 @@ class _SellerHomePageState extends State<SellerHomePage> {
     _field.visits,
   );
   OpenVisit? _openVisit;
+  StreamSubscription<ShiftStatus>? _statusSub;
 
   @override
   void initState() {
     super.initState();
     unawaited(_checkOpenVisit());
+    // Paso 8: el servicio de la jornada abre y cierra visitas solo (llegada
+    // y salida por GPS): con cada lectura se refresca la tarjeta.
+    _statusSub = _shift.watch().listen((_) => unawaited(_refreshVisit()));
+    // Paso 8: actividades al día (sin señal se usa la copia guardada).
+    unawaited(_field.tasks.download().then((_) {}, onError: (_) {}));
   }
 
   @override
   void dispose() {
+    _statusSub?.cancel();
     _shift.dispose();
     super.dispose();
+  }
+
+  Future<void> _refreshVisit() async {
+    try {
+      final open = await _field.visits.current();
+      if (mounted) setState(() => _openVisit = open);
+    } catch (_) {}
   }
 
   /// Si quedó una visita abierta de una jornada que ya terminó (por ejemplo,
@@ -295,6 +309,11 @@ class _SellerHomePageState extends State<SellerHomePage> {
         openStore: widget.openRouteStore,
         shiftService: _shift,
         showTiles: widget.showMapTiles,
+        places: _field.places,
+        onEnter: (place) {
+          Navigator.of(context).pop();
+          unawaited(_enter(place, null));
+        },
       ),
     ),
   );
@@ -327,8 +346,14 @@ class _SellerHomePageState extends State<SellerHomePage> {
                 leading: const Icon(Icons.storefront),
                 title: Text('Visita en curso: ${open.visit.placeName}'),
                 subtitle: Text(
-                  'Fotos: ${open.of(PhotoKind.before).length} de antes, '
-                  '${open.of(PhotoKind.after).length} de después',
+                  [
+                    if (open.visit.auto)
+                      'Llegada automática ${_hhmm(open.visit.checkInAt)}',
+                    if (open.visit.leftAt case final left?)
+                      'Saliste del local ${_hhmm(left)}',
+                    'Fotos: ${open.of(PhotoKind.before).length} de antes, '
+                        '${open.of(PhotoKind.after).length} de después',
+                  ].join('\n'),
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _openVisitPage,
@@ -442,4 +467,10 @@ class _SignOutButton extends StatelessWidget {
       onPressed: auth.signOut,
     );
   }
+}
+
+String _hhmm(DateTime t) {
+  final l = t.toLocal();
+  return '${l.hour.toString().padLeft(2, '0')}:'
+      '${l.minute.toString().padLeft(2, '0')}';
 }

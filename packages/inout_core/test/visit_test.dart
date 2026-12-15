@@ -100,6 +100,51 @@ void main() {
   });
 
   group('auditVisit', () {
+    test('Paso 8: llenó el formulario mucho después de irse', () {
+      final v = Visit.checkIn(
+        sellerId: 'v1',
+        shiftId: 's1',
+        place: _place(),
+        fix: _at(_north(5)),
+        now: _t0,
+      ).withPresence(leftAt: _t0.add(const Duration(minutes: 10)));
+      final closed = v.close(
+        now: _t0.add(const Duration(minutes: 40)),
+        reason: VisitEndReason.manual,
+      );
+      final audit = auditVisit(closed, [
+        _photo(PhotoKind.before, const Duration(minutes: 1)),
+        _photo(PhotoKind.after, const Duration(minutes: 39)),
+      ], pendingTasks: 1);
+      expect(audit.visitFlags, contains(VisitFlag.finishedAway));
+      expect(audit.visitFlags, contains(VisitFlag.pendingTasks));
+      expect(
+        closed.toCheckOutMap(photoCounts: {}, flags: [])['leftAt'],
+        isNotNull,
+      );
+    });
+
+    test('Paso 8: solo pasaba por ahí: sin marcas', () {
+      final v =
+          Visit.checkIn(
+            sellerId: 'v1',
+            shiftId: 's1',
+            place: _place(),
+            fix: _at(_north(5)),
+            now: _t0,
+            auto: true,
+            arrivedAt: _t0,
+          ).close(
+            now: _t0.add(const Duration(minutes: 3)),
+            reason: VisitEndReason.passedBy,
+          );
+      expect(auditVisit(v, const []).isClean, isTrue);
+      expect(v.toCheckInMap()['auto'], isTrue);
+      final back = Visit.fromLocalMap(v.id, v.toLocalMap());
+      expect(back.auto, isTrue);
+      expect(back.arrivedAt, isNotNull);
+    });
+
     test('visita normal no queda marcada', () {
       final audit = auditVisit(_visit(), [
         _photo(PhotoKind.before, const Duration(minutes: 1)),

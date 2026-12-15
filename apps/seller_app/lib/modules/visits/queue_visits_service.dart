@@ -5,6 +5,7 @@ import 'package:inout_core/inout_core.dart';
 
 import '../photos/photos_module.dart';
 import '../sync/sync_module.dart';
+import '../tasks/tasks_module.dart';
 import 'visit_local_store.dart';
 import 'visits_module.dart';
 
@@ -15,15 +16,20 @@ class QueueVisitsService implements VisitsService {
     required this.sellerId,
     required this.store,
     required this.queue,
+    this.taskRepo,
     DateTime Function()? clock,
   }) : _now = clock ?? DateTime.now;
 
   final String sellerId;
   final VisitLocalStore store;
   final DocQueue queue;
+
+  /// Paso 8: actividades precargadas (null = sin actividades).
+  final TasksRepository? taskRepo;
   final DateTime Function() _now;
 
   static const _pendingKindKey = 'pendingKind';
+  static String _doneKey(String visitId) => 'tasksDone:$visitId';
   int _seq = 0;
 
   @override
@@ -38,6 +44,8 @@ class QueueVisitsService implements VisitsService {
     required Place place,
     required String shiftId,
     required GeoFix? fix,
+    bool auto = false,
+    DateTime? arrivedAt,
   }) async {
     final open = await store.openVisit();
     if (open != null) {
@@ -48,7 +56,10 @@ class QueueVisitsService implements VisitsService {
       shiftId: shiftId,
       place: place,
       fix: fix,
-      now: _now(),
+      // La visita automática empieza a la hora en que llegó (GPS).
+      now: auto && arrivedAt != null ? arrivedAt : _now(),
+      auto: auto,
+      arrivedAt: arrivedAt,
     );
     await store.saveOpen(visit);
     // La entrada se envía ya (en el próximo envío), sin esperar al final:
@@ -59,6 +70,80 @@ class QueueVisitsService implements VisitsService {
       data: visit.toCheckInMap(),
     );
     return OpenVisit(visit, const []);
+  }
+
+  @override
+  Future<void> markPresence({
+    DateTime? arrivedAt,
+    DateTime? leftAt,
+    bool returned = false,
+  }) async {
+    final open = await store.openVisit();
+    if (open == null) return;
+    await store.saveOpen(
+      open.withPresence(
+        arrivedAt: open.arrivedAt ?? arrivedAt,
+        leftAt: leftAt,
+        clearLeft: returned,
+      ),
+    );
+  }
+
+  Future<List<VisitTask>> _tasksFor(String placeId) async {
+    final repo = taskRepo;
+    if (repo == null) return const [];
+    try {
+      return [
+        for (final t in await repo.cached())
+          if (t.appliesTo(placeId)) t,
+      ];
+    } catch (_) {
+      return const []; // sin copia de actividades no se frena la visita
+    }
+  }
+
+  @override
+  Future<List<VisitTask>> tasks() async {
+    final open = await store.openVisit();
+    return open == null ? const [] : _tasksFor(open.placeId);
+  }
+
+  @override
+  Future<Set<String>> doneTasks() async {
+    final open = await store.openVisit();
+    return open == null ? <String>{} : _done(open.id);
+  }
+
+  Future<Set<String>> _done(String visitId) async {
+    final raw = await store.value(_doneKey(visitId));
+    if (raw == null) return <String>{};
+    try {
+      return {for (final id in jsonDecode(raw) as List) id as String};
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  @override
+  Future<void> setTaskDone(String taskId, bool done) async {
+    final open = await _requireOpen();
+    final ids = await _done(open.id);
+    done ? ids.add(taskId) : ids.remove(taskId);
+    await store.setValue(_doneKey(open.id), jsonEncode(ids.toList()..sort()));
+  }
+
+  @override
+  Future<VisitPending?> pending() async {
+    final open = await store.openVisit();
+    if (open == null) return null;
+    final photos = await store.photos(open.id);
+    return VisitPending.of(
+      placeId: open.placeId,
+      beforePhotos: photos.where((p) => p.meta.kind == PhotoKind.before).length,
+      afterPhotos: photos.where((p) => p.meta.kind == PhotoKind.after).length,
+      tasks: await _tasksFor(open.placeId),
+      doneIds: await _done(open.id),
+    );
   }
 
   Future<Visit> _requireOpen() async {
@@ -140,7 +225,22 @@ class QueueVisitsService implements VisitsService {
         named.add((p, p.meta.withId(VisitPhoto.idFor(open.id, kind, i + 1))));
       }
     }
-    final audit = auditVisit(closed, [for (final (_, m) in named) m]);
+    // Paso 8: actividades hechas y pendientes de esta visita.
+    final tasks = await _tasksFor(open.placeId);
+    final done = await _done(open.id);
+    final tasksDone = [
+      for (final t in tasks)
+        if (done.contains(t.id)) t,
+    ];
+    final tasksPending = [
+      for (final t in tasks)
+        if (t.required && !done.contains(t.id)) t.id,
+    ];
+    final audit = auditVisit(
+      closed,
+      [for (final (_, m) in named) m],
+      pendingTasks: reason == VisitEndReason.passedBy ? 0 : tasksPending.length,
+    );
 
     // Fotos primero y la visita al final: si el panel ve la visita cerrada,
     // sus fotos ya llegaron en la misma tanda o antes.
@@ -166,8 +266,18 @@ class QueueVisitsService implements VisitsService {
             k.name: named.where((n) => n.$2.kind == k).length,
         },
         flags: audit.visitFlagIds,
+        tasksDone: [for (final t in tasksDone) t.id],
+        tasksPending: tasksPending,
       ),
     );
+    for (final t in tasksDone) {
+      try {
+        await taskRepo?.markDone(t, visitId: closed.id, at: closed.checkOutAt!);
+      } catch (_) {
+        // La visita ya quedó guardada; la actividad se ve en el panel igual.
+      }
+    }
+    await store.setValue(_doneKey(open.id), null);
     await store.clear();
     await setPendingKind(null);
     return audit;

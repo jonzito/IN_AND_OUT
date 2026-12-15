@@ -9,7 +9,7 @@ import '../places/places_module.dart';
 import 'visits_module.dart';
 
 /// Pantalla de la visita en curso: fotos de antes, fotos de después,
-/// comentario y "Terminar visita".
+/// actividades (Paso 8), comentario y "Terminar visita".
 ///
 /// Al vendedor no se le muestran las marcas de la revisión (para no enseñar
 /// cómo evitarlas): las ve el administrador.
@@ -36,14 +36,16 @@ class _VisitPageState extends State<VisitPage> {
   final _comment = TextEditingController();
   final _thumbs = <String, Uint8List?>{};
   Timer? _clock;
+  List<VisitTask> _tasks = const [];
+  Set<String> _done = const {};
 
   @override
   void initState() {
     super.initState();
     unawaited(_load(recover: true));
-    // Refresca el tiempo transcurrido.
+    // Refresca el tiempo transcurrido y lo que anota el GPS (salida).
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() {});
+      if (mounted && _busy == null) unawaited(_load());
     });
   }
 
@@ -58,12 +60,16 @@ class _VisitPageState extends State<VisitPage> {
     try {
       if (recover) await _recoverLostPhoto();
       final open = await widget.visits.current();
+      final tasks = await widget.visits.tasks();
+      final done = await widget.visits.doneTasks();
       if (!mounted) return;
       if (open != null && _comment.text.isEmpty) {
         _comment.text = open.visit.comment ?? '';
       }
       setState(() {
         _open = open;
+        _tasks = tasks;
+        _done = done;
         _loading = false;
       });
     } catch (e) {
@@ -157,6 +163,25 @@ class _VisitPageState extends State<VisitPage> {
     }
   }
 
+  Future<void> _toggleTask(VisitTask task, bool done) async {
+    setState(() {
+      final next = {..._done};
+      done ? next.add(task.id) : next.remove(task.id);
+      _done = next;
+    });
+    try {
+      await widget.visits.setTaskDone(task.id, done);
+    } catch (e) {
+      _snack('No se pudo guardar: $e');
+    }
+    await _load();
+  }
+
+  List<VisitTask> get _pendingTasks => [
+    for (final t in _tasks)
+      if (t.required && !_done.contains(t.id)) t,
+  ];
+
   bool get _photosComplete {
     final open = _open;
     if (open == null) return false;
@@ -166,11 +191,17 @@ class _VisitPageState extends State<VisitPage> {
   }
 
   Future<void> _finish({bool incomplete = false}) async {
-    if (incomplete) {
+    final pendingTasks = _pendingTasks.length;
+    if (incomplete || pendingTasks > 0) {
+      final missing = [
+        if (incomplete) 'fotos',
+        if (pendingTasks == 1) '1 actividad',
+        if (pendingTasks > 1) '$pendingTasks actividades',
+      ].join(' y ');
       final go = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('¿Terminar sin todas las fotos?'),
+          title: Text('¿Terminar sin $missing?'),
           content: const Text(
             'La visita quedará marcada para revisión del administrador.',
           ),
@@ -221,7 +252,8 @@ class _VisitPageState extends State<VisitPage> {
             children: [
               Text(v.placeName, maxLines: 1, overflow: TextOverflow.ellipsis),
               Text(
-                'Entraste ${_hhmm(v.checkInAt)} · $minutes min',
+                '${v.auto ? 'Llegaste' : 'Entraste'} ${_hhmm(v.checkInAt)}'
+                ' · $minutes min',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
@@ -232,6 +264,19 @@ class _VisitPageState extends State<VisitPage> {
             ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
               children: [
+                if (v.leftAt case final left?)
+                  Card(
+                    color: Theme.of(context).colorScheme.errorContainer,
+                    child: ListTile(
+                      leading: const Icon(Icons.directions_walk),
+                      title: Text('Saliste del local a las ${_hhmm(left)}'),
+                      subtitle: const Text(
+                        'Si ya terminaste, termina la visita. Si te falta '
+                        'algo, vuelve al local.',
+                      ),
+                    ),
+                  ),
+                if (v.leftAt != null) const SizedBox(height: 16),
                 _PhotoSection(
                   title: 'Fotos de antes',
                   hint: 'Cómo encontraste el local o la percha.',
@@ -255,6 +300,14 @@ class _VisitPageState extends State<VisitPage> {
                       : null,
                   onTap: _showPhoto,
                 ),
+                if (_tasks.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  _TasksSection(
+                    tasks: _tasks,
+                    done: _done,
+                    onChanged: _busy == null ? _toggleTask : null,
+                  ),
+                ],
                 const SizedBox(height: 16),
                 TextField(
                   controller: _comment,
@@ -322,6 +375,59 @@ class _VisitPageState extends State<VisitPage> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Paso 8: actividades precargadas por el administrador.
+class _TasksSection extends StatelessWidget {
+  const _TasksSection({
+    required this.tasks,
+    required this.done,
+    required this.onChanged,
+  });
+
+  final List<VisitTask> tasks;
+  final Set<String> done;
+  final void Function(VisitTask task, bool done)? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final count = tasks.where((t) => done.contains(t.id)).length;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  Expanded(child: Text('Actividades', style: text.titleMedium)),
+                  Text('$count/${tasks.length}'),
+                ],
+              ),
+            ),
+            for (final t in tasks)
+              CheckboxListTile(
+                value: done.contains(t.id),
+                onChanged: onChanged == null
+                    ? null
+                    : (v) => onChanged!(t, v ?? false),
+                title: Text(t.title),
+                subtitle: Text(
+                  [
+                    t.required ? 'Obligatoria' : 'Opcional',
+                    if (t.everyVisit) 'en cada visita',
+                  ].join(' · '),
+                ),
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+          ],
         ),
       ),
     );

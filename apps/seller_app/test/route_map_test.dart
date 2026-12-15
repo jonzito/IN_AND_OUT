@@ -64,4 +64,53 @@ void main() {
     expect(find.textContaining('Aún no hay puntos'), findsOne);
     expect(find.byType(FlutterMap), findsNothing);
   });
+
+  testWidgets('Paso 8: muestra los locales cercanos y deja entrar', (
+    tester,
+  ) async {
+    final store = FakeRouteStore();
+    await store.add('s1', _p(0, -12.000));
+    await store.add('s1', _p(5, -12.001));
+    final places = FakePlaces()
+      ..places.addAll([
+        Place(
+          id: 'A',
+          name: 'Bodega Cerca',
+          ruc: '0912345678001',
+          position: const LatLng(-12.0012, -77.0),
+          createdBy: 'v1',
+          createdAt: _t0,
+        ),
+        Place(
+          id: 'B',
+          name: 'Muy Lejos',
+          ruc: '0912345678001',
+          position: const LatLng(-12.05, -77.0),
+          createdBy: 'v1',
+          createdAt: _t0,
+        ),
+      ]);
+    Place? entered;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RouteMapPage(
+          openStore: () async => store,
+          shiftService: FakeShiftService(_seller),
+          showTiles: false,
+          places: places,
+          onEnter: (p) => entered = p,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 local cerca'), findsOne);
+    await tester.tap(find.bySemanticsLabel('Local Bodega Cerca'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bodega Cerca'), findsOne);
+    expect(find.textContaining('de tu último punto'), findsOne);
+    await tester.tap(find.text('Entrar'));
+    await tester.pumpAndSettle();
+    expect(entered?.id, 'A');
+  });
 }

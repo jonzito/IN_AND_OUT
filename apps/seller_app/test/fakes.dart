@@ -8,6 +8,7 @@ import 'package:seller_app/modules/places/places_module.dart';
 import 'package:seller_app/modules/route_map/route_map_module.dart';
 import 'package:seller_app/modules/shift/shift_module.dart';
 import 'package:seller_app/modules/sync/sync_module.dart';
+import 'package:seller_app/modules/tasks/tasks_module.dart';
 import 'package:seller_app/modules/visits/queue_visits_service.dart';
 import 'package:seller_app/modules/visits/visit_local_store.dart';
 import 'package:seller_app/modules/visits/visits_module.dart';
@@ -202,6 +203,36 @@ class FakeCamera implements PhotoCapture {
   Future<CapturedPhoto?> recoverLost() async => null;
 }
 
+/// Paso 8: actividades en memoria.
+class FakeTasks implements TasksRepository {
+  FakeTasks([List<VisitTask>? tasks]) : tasks = tasks ?? [];
+
+  final List<VisitTask> tasks;
+  final doneIds = <String>[];
+  int downloads = 0;
+
+  @override
+  Future<int> download() async {
+    downloads++;
+    return tasks.length;
+  }
+
+  @override
+  Future<List<VisitTask>> cached() async => [
+    for (final t in tasks)
+      if (!doneIds.contains(t.id)) t,
+  ];
+
+  @override
+  Future<void> markDone(
+    VisitTask task, {
+    required String visitId,
+    required DateTime at,
+  }) async {
+    if (!task.everyVisit) doneIds.add(task.id);
+  }
+}
+
 /// Servicios de campo falsos para el vendedor [user].
 FieldServices fakeField(
   AppUser user, {
@@ -209,13 +240,19 @@ FieldServices fakeField(
   FakeLocation? location,
   MemoryVisitStore? store,
   MemoryDocQueue? queue,
-}) => FieldServices(
-  places: places ?? FakePlaces(),
-  location: location ?? FakeLocation(const LatLng(-2.17, -79.92)),
-  visits: QueueVisitsService(
-    sellerId: user.id,
-    store: store ?? MemoryVisitStore(),
-    queue: queue ?? MemoryDocQueue(),
-  ),
-  camera: FakeCamera(),
-);
+  FakeTasks? tasks,
+}) {
+  final t = tasks ?? FakeTasks();
+  return FieldServices(
+    places: places ?? FakePlaces(),
+    location: location ?? FakeLocation(const LatLng(-2.17, -79.92)),
+    visits: QueueVisitsService(
+      sellerId: user.id,
+      store: store ?? MemoryVisitStore(),
+      queue: queue ?? MemoryDocQueue(),
+      taskRepo: t,
+    ),
+    camera: FakeCamera(),
+    tasks: t,
+  );
+}

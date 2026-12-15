@@ -1,5 +1,6 @@
 rules_version = '2';
 
+// Paso 8: visitas con llegada/salida por GPS y actividades precargadas.
 // Paso 7: probadas con el emulador de Firestore (locales, visitas, fotos,
 // jornadas y paquetes de ruta, incluido el reenvío cuando se corta la señal).
 // Principio: todo cerrado por defecto. Un vendedor solo lee y escribe lo suyo;
@@ -68,7 +69,9 @@ service cloud.firestore {
           (resource.data.status == 'open'
             && request.resource.data.diff(resource.data).affectedKeys()
                  .hasOnly(['status', 'checkOutAt', 'endReason', 'comment', 'photos',
-                           'flags', 'flagCount', 'receivedAt', 'sentAt']))
+                           'flags', 'flagCount', 'receivedAt', 'sentAt',
+                           // Paso 8: llegada/salida del GPS y actividades.
+                           'arrivedAt', 'leftAt', 'tasksDone', 'tasksPending']))
           || isResend()
         );
       // Paso 7: foto (plan gratis: la imagen va en el documento, en base64).
@@ -107,13 +110,24 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Paso 8: actividades precargadas por el administrador (por ahora a mano
+    // en la consola). assignedTo = uid del vendedor o 'all' (todos).
     match /tasks/{id} {
-      allow read: if isAdmin() || (isSeller() && resource.data.assignedTo == request.auth.uid);
+      allow read: if isAdmin()
+        || (isSeller() && (resource.data.assignedTo == request.auth.uid
+                           || resource.data.assignedTo == 'all'));
       allow create, delete: if isAdmin();
-      // El vendedor solo puede marcar su actividad como terminada.
+      // El vendedor solo puede marcar como hecha SU actividad (no las de
+      // todos) y no puede cambiar nada más. Luego solo un reenvío idéntico.
       allow update: if isAdmin()
         || (isSeller() && resource.data.assignedTo == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt']));
+            && (
+              (resource.data.status == 'pending'
+                && request.resource.data.status == 'done'
+                && request.resource.data.diff(resource.data).affectedKeys()
+                     .hasOnly(['status', 'doneAt', 'visitId', 'receivedAt', 'sentAt']))
+              || (resource.data.status == 'done' && isResend())
+            ));
     }
 
     match /forms/{id} {

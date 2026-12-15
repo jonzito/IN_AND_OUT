@@ -26,8 +26,8 @@ const sellerModules = <ModuleInfo>[
   ),
   ModuleInfo(
     'route_map',
-    'Mapa de OpenStreetMap con la ruta del día (puntos GPS crudos unidos), sin API de rutas ni cuotas',
-    'Paso 6',
+    'Mapa de OpenStreetMap con la ruta del día (puntos GPS crudos unidos) y los locales cercanos, sin API de rutas ni cuotas',
+    'Paso 6-8',
   ),
   ModuleInfo(
     'places',
@@ -41,7 +41,7 @@ const sellerModules = <ModuleInfo>[
   ),
   ModuleInfo(
     'tasks',
-    'Actividades asignadas por el administrador: se descargan antes de salir y se marcan como terminadas',
+    'Actividades precargadas por el administrador: se descargan al abrir la app y al iniciar la jornada, se marcan en la visita y avisan al salir si faltan',
     'Paso 8',
   ),
   ModuleInfo(

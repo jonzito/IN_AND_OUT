@@ -44,6 +44,36 @@ abstract final class AppConfig {
   /// Lecturas seguidas necesarias para confirmar llegada o salida.
   static const confirmReadings = 2;
 
+  // ---------------------------------------------------------------------
+  // Paso 8: llegada y salida automáticas.
+  // ---------------------------------------------------------------------
+
+  /// Al llegar a un local (30 m, 2 lecturas) la app abre la visita sola.
+  /// Poner false para solo anotar la llegada en la visita que abra el
+  /// vendedor a mano.
+  static const autoCheckIn = true;
+
+  /// El servicio de la jornada guarda en el celular los locales a esta
+  /// distancia para detectar llegadas sin señal.
+  static const presencePlacesRadiusMeters = 1000.0;
+
+  /// Esa lista se vuelve a pedir a Firestore al alejarse esto del punto
+  /// donde se pidió, o cada [presencePlacesRefresh] (para gastar pocas
+  /// lecturas del plan gratis).
+  static const presencePlacesRefreshMeters = 400.0;
+  static const presencePlacesRefresh = Duration(minutes: 30);
+
+  /// Visita que la app abrió sola, en la que el vendedor no hizo nada y de
+  /// la que salió antes de este tiempo: solo pasaba por ahí. Se cierra sin
+  /// aviso ni marcas ("passedBy").
+  static const passedByMaxStay = Duration(minutes: 5);
+
+  /// Mapa de la ruta: locales a esta distancia del último punto.
+  static const mapPlacesRadiusMeters = 800.0;
+
+  /// Mapa de la ruta: se vuelven a pedir los locales al moverse esto.
+  static const mapPlacesRefreshMeters = 300.0;
+
   /// R04: cada cuánto se envía TODO lo pendiente (ruta, jornada, visitas,
   /// formularios, fotos) en una sola tanda. Decisión de Jon: 5 minutos.
   /// Valores probados: 3, 5 o 15 minutos.

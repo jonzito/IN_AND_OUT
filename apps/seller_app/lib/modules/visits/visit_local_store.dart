@@ -25,6 +25,9 @@ abstract interface class VisitLocalStore {
 }
 
 /// Versión real: SQLite (`inout_visits.db`) + archivos JPG en el celular.
+///
+/// Paso 8: la usan la pantalla y el servicio de la jornada (que abre la
+/// visita sola al llegar): modo WAL y espera corta si está ocupada.
 class SqliteVisitLocalStore implements VisitLocalStore {
   Future<(Database, Directory)>? _opened;
 
@@ -34,6 +37,10 @@ class SqliteVisitLocalStore implements VisitLocalStore {
     final db = await openDatabase(
       '${await getDatabasesPath()}/inout_visits.db',
       version: 1,
+      onConfigure: (db) async {
+        await db.rawQuery('PRAGMA journal_mode=WAL');
+        await db.rawQuery('PRAGMA busy_timeout=3000');
+      },
       onCreate: (db, _) async {
         await db.execute(
           'CREATE TABLE open_visit (id TEXT PRIMARY KEY, data TEXT NOT NULL)',

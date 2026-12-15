@@ -5,6 +5,8 @@ import 'package:inout_core/inout_core.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:material_ui/material_ui.dart';
 
+import '../places/places_module.dart';
+import '../places/places_page.dart' show formatDistance;
 import '../shift/shift_module.dart';
 import 'route_map_module.dart';
 
@@ -15,16 +17,26 @@ import 'route_map_module.dart';
 ///   (y quedan guardadas en el celular para la próxima vez).
 /// - Los puntos salen del celular ([RouteStore]): funciona sin señal.
 /// - Con la jornada abierta se actualiza sola cada minuto.
+/// - Paso 8: muestra los locales cercanos al último punto (se tocan para
+///   ver sus datos y entrar).
 class RouteMapPage extends StatefulWidget {
   const RouteMapPage({
     super.key,
     required this.openStore,
     required this.shiftService,
     this.showTiles = true,
+    this.places,
+    this.onEnter,
   });
 
   final RouteStoreOpener openStore;
   final ShiftService shiftService;
+
+  /// Paso 8: de dónde salen los locales cercanos (null = no se muestran).
+  final PlacesRepository? places;
+
+  /// Paso 8: "Entrar" desde el mapa.
+  final void Function(Place place)? onEnter;
 
   /// En pruebas se apaga para no descargar mapas.
   final bool showTiles;
@@ -40,6 +52,9 @@ class _RouteMapPageState extends State<RouteMapPage> {
   String? _error;
   bool _mapReady = false;
   StreamSubscription<ShiftStatus>? _sub;
+  List<Nearby<Place>> _nearby = const [];
+  LatLng? _placesCenter;
+  bool _loadingPlaces = false;
 
   @override
   void initState() {
@@ -65,13 +80,81 @@ class _RouteMapPageState extends State<RouteMapPage> {
           ? const <TrackPoint>[]
           : await store.points(shiftId);
       if (!mounted) return;
+      final route = DayRoute.fromPoints(points);
       setState(() {
-        _route = DayRoute.fromPoints(points);
+        _route = route;
         _error = null;
       });
+      if (route.last case final last?) unawaited(_loadPlaces(last));
     } catch (e) {
       if (mounted) setState(() => _error = 'No se pudo leer la ruta: $e');
     }
+  }
+
+  /// Locales cerca del último punto. Solo se vuelven a pedir al moverse
+  /// [AppConfig.mapPlacesRefreshMeters] (pocas lecturas del plan gratis).
+  Future<void> _loadPlaces(TrackPoint last, {bool force = false}) async {
+    final repo = widget.places;
+    if (repo == null || _loadingPlaces) return;
+    final here = LatLng(last.lat!, last.lng!);
+    final center = _placesCenter;
+    if (!force &&
+        center != null &&
+        distanceMeters(center, here) < AppConfig.mapPlacesRefreshMeters) {
+      return;
+    }
+    _loadingPlaces = true;
+    try {
+      final found = await repo.nearbyPlaces(
+        here,
+        radiusMeters: AppConfig.mapPlacesRadiusMeters,
+      );
+      if (!mounted) return;
+      setState(() {
+        _nearby = found;
+        _placesCenter = here;
+      });
+    } catch (_) {
+      // Sin locales el mapa sigue sirviendo para la ruta.
+    } finally {
+      _loadingPlaces = false;
+    }
+  }
+
+  Future<void> _showPlace(Nearby<Place> n) async {
+    final place = n.item;
+    final onEnter = widget.onEnter;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(place.name, style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 4),
+              Text('RUC ${place.ruc}'),
+              if (place.address != null) Text(place.address!),
+              Text('A ${formatDistance(n.meters)} de tu último punto'),
+              if (onEnter != null) ...[
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    onEnter(place);
+                  },
+                  icon: const Icon(Icons.login),
+                  label: const Text('Entrar'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _fit() {
@@ -90,7 +173,12 @@ class _RouteMapPageState extends State<RouteMapPage> {
           IconButton(
             tooltip: 'Actualizar',
             icon: const Icon(Icons.refresh),
-            onPressed: _load,
+            onPressed: () async {
+              await _load();
+              if (_route?.last case final last?) {
+                await _loadPlaces(last, force: true);
+              }
+            },
           ),
         ],
       ),
@@ -111,7 +199,10 @@ class _RouteMapPageState extends State<RouteMapPage> {
         ),
         (final DayRoute r, _) => Column(
           children: [
-            _Summary(route: r),
+            _Summary(
+              route: r,
+              places: widget.places == null ? null : _nearby.length,
+            ),
             Expanded(child: _buildMap(context, r)),
           ],
         ),
@@ -171,6 +262,36 @@ class _RouteMapPageState extends State<RouteMapPage> {
             ),
           ],
         ),
+        // Paso 8: locales cercanos (se tocan para ver datos y entrar).
+        MarkerLayer(
+          markers: [
+            for (final n in _nearby)
+              Marker(
+                point: ll.LatLng(n.item.position.lat, n.item.position.lng),
+                width: 40,
+                height: 40,
+                child: Semantics(
+                  button: true,
+                  label: 'Local ${n.item.name}',
+                  child: GestureDetector(
+                    onTap: () => _showPlace(n),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: scheme.tertiary,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                      child: Icon(
+                        Icons.storefront,
+                        color: scheme.onTertiary,
+                        size: 22,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
         MarkerLayer(
           markers: [
             Marker(
@@ -207,9 +328,12 @@ class _RouteMapPageState extends State<RouteMapPage> {
 
 /// Datos de la ruta arriba del mapa.
 class _Summary extends StatelessWidget {
-  const _Summary({required this.route});
+  const _Summary({required this.route, this.places});
 
   final DayRoute route;
+
+  /// Paso 8: locales cercanos en el mapa (null = no se muestran).
+  final int? places;
 
   @override
   Widget build(BuildContext context) {
@@ -229,6 +353,8 @@ class _Summary extends StatelessWidget {
           Text('${_hhmm(route.first!.time)} a ${_hhmm(route.last!.time)}'),
           if (route.gaps.isNotEmpty)
             Text('${route.gaps.length} tramo(s) sin datos (punteado)'),
+          if (places != null)
+            Text(places == 1 ? '1 local cerca' : '$places locales cerca'),
         ],
       ),
     );
