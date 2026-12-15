@@ -135,7 +135,83 @@ class _RouteMapPageState extends State<RouteMapPage> {
     }
   }
 
+  /// Paso 8c: locales "pegados" (a menos de [_clusterMeters] del tocado).
+  static const _clusterMeters = 25.0;
+
+  List<Nearby<Place>> _groupOf(Nearby<Place> n) => [
+    for (final o in _nearby)
+      if (distanceMeters(o.item.position, n.item.position) <= _clusterMeters) o,
+  ]..sort((a, b) => a.meters.compareTo(b.meters));
+
+  String _acts(String id) => switch (_counts[id] ?? 0) {
+    0 => 'Sin actividades',
+    1 => '1 actividad',
+    final c => '$c actividades',
+  };
+
+  /// Paso 8c (pedido de Jon): si hay varios locales pegados, se muestra la
+  /// lista de todos para elegir.
+  Future<void> _showGroup(List<Nearby<Place>> group) async {
+    final onEnter = widget.onEnter;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  '${group.length} locales aquí',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final g in group)
+                      ListTile(
+                        leading: Icon(
+                          Icons.storefront,
+                          color: (_counts[g.item.id] ?? 0) > 0
+                              ? Theme.of(context).colorScheme.tertiary
+                              : Colors.grey,
+                        ),
+                        title: Text(g.item.name),
+                        subtitle: Text(
+                          '${_acts(g.item.id)} · a ${formatDistance(g.meters)}',
+                        ),
+                        trailing: onEnter == null
+                            ? null
+                            : TextButton(
+                                onPressed: () {
+                                  Navigator.pop(context);
+                                  onEnter(g.item);
+                                },
+                                child: const Text('Entrar'),
+                              ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _showPlace(Nearby<Place> n) async {
+    final group = _groupOf(n);
+    if (group.length > 1) return _showGroup(group);
     final place = n.item;
     final onEnter = widget.onEnter;
     await showModalBottomSheet<void>(
@@ -152,11 +228,7 @@ class _RouteMapPageState extends State<RouteMapPage> {
               const SizedBox(height: 4),
               Text('RUC ${place.ruc}'),
               if (place.address != null) Text(place.address!),
-              Text(switch (_counts[place.id] ?? 0) {
-                0 => 'Sin actividades',
-                1 => '1 actividad',
-                final c => '$c actividades',
-              }),
+              Text(_acts(place.id)),
               Text('A ${formatDistance(n.meters)} de tu último punto'),
               if (onEnter != null) ...[
                 const SizedBox(height: 16),
@@ -294,19 +366,24 @@ class _RouteMapPageState extends State<RouteMapPage> {
                   label: 'Local ${n.item.name}',
                   child: GestureDetector(
                     onTap: () => _showPlace(n),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        // Paso 8b: en gris si no tiene actividades.
-                        color: (_counts[n.item.id] ?? 0) > 0
-                            ? scheme.tertiary
-                            : Colors.grey,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2),
-                      ),
-                      child: Icon(
-                        Icons.storefront,
-                        color: scheme.onTertiary,
-                        size: 22,
+                    // Paso 8c: número de locales pegados en ese punto.
+                    child: Badge.count(
+                      count: _groupOf(n).length,
+                      isLabelVisible: _groupOf(n).length > 1,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          // Paso 8b: en gris si no tiene actividades.
+                          color: (_counts[n.item.id] ?? 0) > 0
+                              ? scheme.tertiary
+                              : Colors.grey,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                        child: Icon(
+                          Icons.storefront,
+                          color: scheme.onTertiary,
+                          size: 22,
+                        ),
                       ),
                     ),
                   ),

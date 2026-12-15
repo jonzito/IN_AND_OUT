@@ -113,4 +113,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(entered?.id, 'A');
   });
+
+  testWidgets('Paso 8c: locales pegados salen en una lista', (tester) async {
+    final store = FakeRouteStore();
+    await store.add('s1', _p(0, -12.000));
+    await store.add('s1', _p(5, -12.001));
+    Place shop(String id, double dLat) => Place(
+      id: id,
+      name: 'Local $id',
+      ruc: '0912345678001',
+      position: LatLng(-12.0012 + dLat, -77.0),
+      createdBy: 'v1',
+      createdAt: _t0,
+    );
+    final places = FakePlaces()
+      ..places.addAll([shop('A', 0), shop('B', 0.0001), shop('C', 0.00015)]);
+    Place? entered;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RouteMapPage(
+          openStore: () async => store,
+          shiftService: FakeShiftService(_seller),
+          showTiles: false,
+          places: places,
+          onEnter: (p) => entered = p,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel(RegExp('Local Local A')));
+    await tester.pumpAndSettle();
+    expect(find.text('3 locales aquí'), findsOne);
+    expect(find.text('Local B'), findsOne);
+    await tester.tap(find.widgetWithText(TextButton, 'Entrar').at(1));
+    await tester.pumpAndSettle();
+    expect(entered, isNotNull);
+  });
 }
