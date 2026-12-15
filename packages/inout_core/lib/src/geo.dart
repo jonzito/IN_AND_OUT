@@ -48,3 +48,47 @@ List<Nearby<T>> nearby<T>(
   result.sort((a, b) => a.meters.compareTo(b.meters));
   return result;
 }
+
+/// Una lectura de ubicación tomada en un momento puntual (al registrar un
+/// local, al entrar a una visita o al tomar una foto).
+class GeoFix {
+  const GeoFix({
+    required this.position,
+    required this.accuracyMeters,
+    required this.time,
+    this.isMocked = false,
+  });
+
+  final LatLng position;
+
+  /// Error estimado en metros.
+  final double accuracyMeters;
+  final DateTime time;
+
+  /// Android avisa si la posición viene de una app de ubicación falsa.
+  final bool isMocked;
+
+  /// Campos para guardar junto al dato (prefijo para distinguir varios).
+  Map<String, Object?> toMap([String prefix = '']) => {
+    '${prefix}lat': position.lat,
+    '${prefix}lng': position.lng,
+    '${prefix}acc': accuracyMeters,
+    if (isMocked) '${prefix}mock': true,
+  };
+
+  static GeoFix? fromMap(
+    Map<String, Object?> m,
+    DateTime time, [
+    String prefix = '',
+  ]) {
+    final lat = m['${prefix}lat'] as num?;
+    final lng = m['${prefix}lng'] as num?;
+    if (lat == null || lng == null) return null;
+    return GeoFix(
+      position: LatLng(lat.toDouble(), lng.toDouble()),
+      accuracyMeters: (m['${prefix}acc'] as num?)?.toDouble() ?? 0,
+      time: time,
+      isMocked: m['${prefix}mock'] == true,
+    );
+  }
+}

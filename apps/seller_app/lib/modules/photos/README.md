@@ -1,7 +1,17 @@
 # Módulo `photos`
 
-Cámara, compresión a unos 300 KB y subida de fotos antes/después.
+Cámara (solo cámara, sin galería) y compresión de las fotos de visita.
 
 - Requisitos del manual: R08
-- Se implementa en: Paso 9
-- Regla: este módulo solo se comunica con otros a través del contrato en `photos_module.dart`.
+- Se implementó en: Paso 7 (se adelantó del Paso 9)
+- Contrato: `photos_module.dart` (`PhotoCapture`, `CapturedPhoto`).
+- `image_picker_capture.dart`: cámara real; recupera la foto si Android cerró
+  la app mientras la cámara estaba abierta.
+- `photo_compressor.dart`: gira, achica a 1280 px y baja la calidad hasta
+  unos 150 KB (valores en `AppConfig`). Lee la hora interna de la foto (EXIF)
+  antes de quitarla.
+
+Plan gratis (Spark, sin Storage): cada foto viaja por la cola única como un
+documento propio de la colección `photos` (campo `jpg` en base64). Para pasar
+a Storage o al servidor de la empresa solo cambia el módulo `visits`
+(`QueueVisitsService._sendPhoto`).

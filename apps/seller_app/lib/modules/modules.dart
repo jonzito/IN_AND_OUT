@@ -36,8 +36,8 @@ const sellerModules = <ModuleInfo>[
   ),
   ModuleInfo(
     'visits',
-    'Detecta llegada y salida de cada local y avisa si quedan actividades pendientes',
-    'Paso 8',
+    'Entrar al local, fotos de antes/después y formulario con revisión de horas (Paso 7); llegada y salida automáticas y aviso de pendientes (Paso 8)',
+    'Paso 7-8',
   ),
   ModuleInfo(
     'tasks',
@@ -46,8 +46,8 @@ const sellerModules = <ModuleInfo>[
   ),
   ModuleInfo(
     'photos',
-    'Cámara, compresión a unos 300 KB y subida de fotos antes/después',
-    'Paso 9',
+    'Solo cámara (sin galería), compresión a unos 150 KB y hora interna de la foto',
+    'Paso 7',
   ),
   ModuleInfo(
     'orders',

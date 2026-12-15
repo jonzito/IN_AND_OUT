@@ -168,7 +168,7 @@ List<PlannedWrite> planWrites(
 List<List<PlannedWrite>> chunkWrites(
   List<PlannedWrite> writes, {
   int maxWrites = AppConfig.maxWritesPerCommit,
-  int maxBytes = 8 * 1024 * 1024,
+  int maxBytes = AppConfig.maxBytesPerCommit,
 }) {
   final chunks = <List<PlannedWrite>>[];
   var current = <PlannedWrite>[];

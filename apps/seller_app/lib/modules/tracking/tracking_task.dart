@@ -11,8 +11,7 @@ import '../route_map/route_map_module.dart';
 import '../route_map/sqlite_route_store.dart';
 import '../shift/active_shift_store.dart';
 import '../shift/shift_module.dart';
-import '../sync/firestore_sender.dart';
-import '../sync/sqlite_outbox_store.dart';
+import '../sync/file_outbox_inbox.dart';
 import '../sync/sync_module.dart';
 import 'geolocator_gps_source.dart';
 
@@ -69,11 +68,7 @@ class TrackingTaskHandler extends TaskHandler {
     }
     _shift = shift;
     final uid = FirebaseAuth.instance.currentUser?.uid ?? shift.sellerId;
-    _sync = OutboxSync(
-      store: await SqliteOutboxStore.open(),
-      sender: FirestoreSender(sellerId: uid),
-      sellerId: uid,
-    );
+    _sync = await openOutboxSync(uid);
     _route = await _openRoute();
     // El inicio de jornada entra a la cola una sola vez (aunque Android
     // reinicie el servicio).

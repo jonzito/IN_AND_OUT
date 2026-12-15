@@ -1,16 +1,23 @@
+import 'dart:async';
+
 import 'package:inout_core/inout_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'field_services.dart';
 import 'modules/auth/auth_module.dart';
 import 'modules/auth/firebase_auth_service.dart';
 import 'modules/auth/login_page.dart';
 import 'modules/modules.dart';
+import 'modules/places/places_page.dart';
 import 'modules/route_map/route_map_module.dart';
 import 'modules/route_map/route_map_page.dart';
 import 'modules/route_map/sqlite_route_store.dart';
 import 'modules/shift/foreground_shift_service.dart';
 import 'modules/shift/shift_module.dart';
 import 'modules/shift/shift_panel.dart';
+import 'modules/visits/visit_aware_shift_service.dart';
+import 'modules/visits/visit_page.dart';
+import 'modules/visits/visits_module.dart';
 
 /// Crea el servicio de jornada de un vendedor (en pruebas se usa uno falso).
 typedef ShiftServiceFactory = ShiftService Function(AppUser user);
@@ -22,6 +29,7 @@ class SellerApp extends StatelessWidget {
     this.auth,
     this.shiftFactory,
     this.openRouteStore,
+    this.fieldFactory,
     this.showMapTiles = true,
   });
 
@@ -33,6 +41,9 @@ class SellerApp extends StatelessWidget {
 
   /// Se puede cambiar en las pruebas. En la app real usa SQLite.
   final RouteStoreOpener? openRouteStore;
+
+  /// Se puede cambiar en las pruebas. En la app real: GPS, cámara, SQLite.
+  final FieldServicesFactory? fieldFactory;
 
   /// En pruebas se apaga para no descargar mapas.
   final bool showMapTiles;
@@ -48,6 +59,7 @@ class SellerApp extends StatelessWidget {
         auth: service,
         shiftFactory: shiftFactory ?? ForegroundShiftService.new,
         openRouteStore: openRouteStore ?? SqliteRouteStore.open,
+        fieldFactory: fieldFactory ?? FieldServices.real,
         showMapTiles: showMapTiles,
       ),
     );
@@ -61,12 +73,14 @@ class AuthGate extends StatefulWidget {
     required this.auth,
     required this.shiftFactory,
     required this.openRouteStore,
+    required this.fieldFactory,
     this.showMapTiles = true,
   });
 
   final AuthService auth;
   final ShiftServiceFactory shiftFactory;
   final RouteStoreOpener openRouteStore;
+  final FieldServicesFactory fieldFactory;
   final bool showMapTiles;
 
   @override
@@ -99,6 +113,7 @@ class _AuthGateState extends State<AuthGate> {
               user: user,
               shiftFactory: widget.shiftFactory,
               openRouteStore: widget.openRouteStore,
+              fieldFactory: widget.fieldFactory,
               showMapTiles: widget.showMapTiles,
             ),
             UserRole.admin => AdminHomePage(auth: auth, user: user),
@@ -118,6 +133,7 @@ class SellerHomePage extends StatefulWidget {
     required this.user,
     required this.shiftFactory,
     required this.openRouteStore,
+    required this.fieldFactory,
     this.showMapTiles = true,
   });
 
@@ -125,6 +141,7 @@ class SellerHomePage extends StatefulWidget {
   final AppUser user;
   final ShiftServiceFactory shiftFactory;
   final RouteStoreOpener openRouteStore;
+  final FieldServicesFactory fieldFactory;
   final bool showMapTiles;
 
   @override
@@ -132,12 +149,128 @@ class SellerHomePage extends StatefulWidget {
 }
 
 class _SellerHomePageState extends State<SellerHomePage> {
-  late final ShiftService _shift = widget.shiftFactory(widget.user);
+  late final FieldServices _field = widget.fieldFactory(widget.user);
+
+  /// La jornada, envuelta para cerrar la visita abierta al terminarla.
+  late final ShiftService _shift = VisitAwareShiftService(
+    widget.shiftFactory(widget.user),
+    _field.visits,
+  );
+  OpenVisit? _openVisit;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_checkOpenVisit());
+  }
 
   @override
   void dispose() {
     _shift.dispose();
     super.dispose();
+  }
+
+  /// Si quedó una visita abierta de una jornada que ya terminó (por ejemplo,
+  /// se cerró sola por la hora), se cierra marcada. Si no, se muestra.
+  Future<void> _checkOpenVisit() async {
+    try {
+      final status = await _shift.load();
+      await _field.visits.closeIfShiftChanged(status.shift?.id);
+      final open = await _field.visits.current();
+      if (mounted) setState(() => _openVisit = open);
+    } catch (_) {
+      // La pantalla de inicio no debe fallar por esto.
+    }
+  }
+
+  void _snack(String text) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
+
+  void _openPlaces() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => PlacesPage(
+        repository: _field.places,
+        location: _field.location,
+        camera: _field.camera,
+        onEnter: _enter,
+      ),
+    ),
+  );
+
+  /// "Entrar" en un local: exige jornada activa y una sola visita a la vez.
+  /// Si está lejos o sin GPS puede entrar igual, pero queda marcado.
+  Future<void> _enter(Place place, GeoFix? lastFix) async {
+    final status = await _shift.load();
+    final shift = status.shift;
+    if (shift == null) {
+      _snack('Inicia la jornada para registrar visitas.');
+      return;
+    }
+    final open = await _field.visits.current();
+    if (open != null) {
+      if (open.visit.placeId == place.id) {
+        await _openVisitPage();
+      } else {
+        _snack('Primero termina la visita en ${open.visit.placeName}.');
+      }
+      return;
+    }
+    final fix = await _field.location.current() ?? lastFix;
+    if (!mounted) return;
+    final warning = fix == null
+        ? 'No hay señal GPS.'
+        : isCloseEnoughToEnter(fix, place.position)
+        ? null
+        : 'Estás a ${formatDistance(distanceMeters(fix.position, place.position))} '
+              'de "${place.name}".';
+    if (warning != null) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('¿Entrar igual?'),
+          content: Text(
+            '$warning Si entras desde aquí, la visita quedará marcada para '
+            'revisión.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Entrar igual'),
+            ),
+          ],
+        ),
+      );
+      if (go != true) return;
+    }
+    try {
+      await _field.visits.checkIn(place: place, shiftId: shift.id, fix: fix);
+    } catch (e) {
+      _snack('$e');
+      return;
+    }
+    await _openVisitPage();
+  }
+
+  Future<void> _openVisitPage() async {
+    final done = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => VisitPage(
+          visits: _field.visits,
+          camera: _field.camera,
+          location: _field.location,
+        ),
+      ),
+    );
+    if (done == true) {
+      _snack('Visita guardada. Se enviará con el próximo envío.');
+    }
+    final open = await _field.visits.current();
+    if (mounted) setState(() => _openVisit = open);
   }
 
   /// No se puede cerrar sesión con la jornada abierta: el GPS seguiría
@@ -186,6 +319,29 @@ class _SellerHomePageState extends State<SellerHomePage> {
             child: Text('Hola ${widget.user.name}.'),
           ),
           ShiftPanel(service: _shift),
+          if (_openVisit case final open?)
+            Card(
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              color: Theme.of(context).colorScheme.tertiaryContainer,
+              child: ListTile(
+                leading: const Icon(Icons.storefront),
+                title: Text('Visita en curso: ${open.visit.placeName}'),
+                subtitle: Text(
+                  'Fotos: ${open.of(PhotoKind.before).length} de antes, '
+                  '${open.of(PhotoKind.after).length} de después',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _openVisitPage,
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: FilledButton.icon(
+              onPressed: _openPlaces,
+              icon: const Icon(Icons.storefront_outlined),
+              label: const Text('Locales y visitas'),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: FilledButton.tonalIcon(

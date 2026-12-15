@@ -8,6 +8,9 @@ abstract final class Collections {
   static const visits = 'visits';
   static const tasks = 'tasks';
   static const photos = 'photos';
+
+  /// Paso 7: foto de la fachada de cada local (id = id del local).
+  static const placePhotos = 'placePhotos';
   static const orders = 'orders';
   static const forms = 'forms';
 }

@@ -1,0 +1,213 @@
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:inout_core/inout_core.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:seller_app/app.dart';
+import 'package:seller_app/modules/auth/auth_module.dart';
+import 'package:seller_app/modules/photos/photos_module.dart';
+import 'package:seller_app/modules/places/places_page.dart';
+
+import 'fakes.dart';
+
+const _seller = AppUser(
+  id: 'v1',
+  name: 'Vendedor Prueba',
+  email: 'v@x.com',
+  role: UserRole.seller,
+);
+const _shop = LatLng(-2.170998, -79.922359);
+
+class _SignedInAuth implements AuthService {
+  @override
+  Stream<AuthState> watch() => Stream.value(const SignedIn(_seller));
+  @override
+  Future<void> signInWithEmail({
+    required String email,
+    required String password,
+  }) async {}
+  @override
+  Future<void> signInWithGoogle() async {}
+  @override
+  Future<void> signOut() async {}
+}
+
+void main() {
+  late FakePlaces places;
+  late MemoryDocQueue queue;
+  late FakeShiftService shift;
+
+  Future<void> pumpApp(WidgetTester tester, {bool shiftActive = true}) async {
+    places = FakePlaces();
+    queue = MemoryDocQueue();
+    await places.register(
+      name: 'Tienda Uno',
+      ruc: '0912345678001',
+      fix: GeoFix(position: _shop, accuracyMeters: 5, time: DateTime(2026)),
+      photo: CapturedPhoto(
+        jpeg: Uint8List(3),
+        capturedAt: DateTime(2026),
+        width: 1,
+        height: 1,
+      ),
+    );
+    await tester.pumpWidget(
+      SellerApp(
+        auth: _SignedInAuth(),
+        shiftFactory: (u) {
+          shift = FakeShiftService(u);
+          if (shiftActive) {
+            shift.shift = Shift.start(sellerId: u.id, now: DateTime.now());
+          }
+          return shift;
+        },
+        fieldFactory: (u) => fakeField(
+          u,
+          places: places,
+          location: FakeLocation(_shop),
+          queue: queue,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openPlaces(WidgetTester tester) async {
+    await tester.tap(find.text('Locales y visitas'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('lista los locales cercanos y marca "Estás aquí"', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await openPlaces(tester);
+    expect(find.text('Locales cercanos'), findsOneWidget);
+    expect(find.text('Tienda Uno'), findsOneWidget);
+    expect(find.textContaining('Estás aquí'), findsOneWidget);
+    expect(find.textContaining('Ubicación precisa'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'farmacia');
+    await tester.pump();
+    expect(find.text('Tienda Uno'), findsNothing);
+  });
+
+  testWidgets('registra un local nuevo con nombre y RUC', (tester) async {
+    // Pantalla alta: el formulario completo cabe sin desplazar.
+    tester.view.physicalSize = const Size(1080, 3000);
+    tester.view.devicePixelRatio = 1.5;
+    addTearDown(tester.view.reset);
+    await pumpApp(tester);
+    await openPlaces(tester);
+    await tester.tap(find.text('Nuevo local'));
+    await tester.pumpAndSettle();
+
+    // Sin foto de fachada no deja guardar.
+    final save = find.text('Guardar local');
+    final saveButton = find.ancestor(
+      of: save,
+      matching: find.byWidgetPredicate((w) => w is FilledButton),
+    );
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
+    expect(find.text('Falta la foto de la fachada.'), findsOneWidget);
+    await tester.ensureVisible(find.text('Tomar foto'));
+    await tester.tap(find.text('Tomar foto'));
+    await tester.pumpAndSettle();
+    expect(find.text('Foto de la fachada lista.'), findsOneWidget);
+
+    // Con foto pero sin nombre: pide el nombre.
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Escribe el nombre del local'));
+    expect(find.text('Escribe el nombre del local'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nombre del local'),
+      'Bodega Dos',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'RUC (13 números)'),
+      '1790012345001',
+    );
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(places.places.map((p) => p.name), contains('Bodega Dos'));
+    expect(places.photos, hasLength(2)); // la del local de prueba + esta
+    expect(find.byType(RegisterPlacePage), findsNothing);
+    expect(find.text('Bodega Dos'), findsOneWidget);
+  });
+
+  testWidgets('sin jornada no deja entrar al local', (tester) async {
+    await pumpApp(tester, shiftActive: false);
+    await openPlaces(tester);
+    await tester.tap(find.text('Entrar'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Inicia la jornada'), findsOneWidget);
+  });
+
+  testWidgets('visita completa: entrar, fotos y terminar', (tester) async {
+    await pumpApp(tester);
+    await openPlaces(tester);
+    await tester.tap(find.text('Entrar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Fotos de antes'), findsOneWidget);
+    final finish = find.widgetWithText(
+      FilledButton,
+      'Terminar visita y enviar',
+    );
+    expect(tester.widget<FilledButton>(finish).onPressed, isNull);
+
+    await tester.tap(find.text('Tomar foto').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tomar foto').last);
+    await tester.pumpAndSettle();
+    expect(find.text('1/${AppConfig.photosMaxPerKind}'), findsNWidgets(2));
+    expect(tester.widget<FilledButton>(finish).onPressed, isNotNull);
+
+    await tester.tap(finish);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Visita guardada'), findsOneWidget);
+    expect(find.text('Locales cercanos'), findsOneWidget);
+
+    final collections = [for (final d in queue.docs) d.collection];
+    // Local de prueba (fake no usa cola) + entrada + 2 fotos + cierre.
+    expect(collections, [
+      Collections.visits,
+      Collections.photos,
+      Collections.photos,
+      Collections.visits,
+    ]);
+  });
+
+  testWidgets('al terminar la jornada se cierra la visita abierta', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await openPlaces(tester);
+    await tester.tap(find.text('Entrar'));
+    await tester.pumpAndSettle();
+    // Vuelve al inicio con la visita abierta.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Visita en curso: Tienda Uno'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.widgetWithText(FilledButton, 'Terminar jornada'),
+      100,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Terminar jornada'));
+    await tester.pumpAndSettle();
+    // Confirmación.
+    await tester.tap(find.widgetWithText(FilledButton, 'Terminar'));
+    await tester.pumpAndSettle();
+    expect(queue.docs.last.data['endReason'], 'shiftEnded');
+  });
+}

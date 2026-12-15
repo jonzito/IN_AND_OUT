@@ -1,6 +1,7 @@
 rules_version = '2';
 
-// BORRADOR (Paso 1). Se prueban con el emulador en el Paso 3 antes de publicar.
+// Paso 7: probadas con el emulador de Firestore (locales, visitas, fotos,
+// jornadas y paquetes de ruta, incluido el reenvío cuando se corta la señal).
 // Principio: todo cerrado por defecto. Un vendedor solo lee y escribe lo suyo;
 // el administrador lee todo. El rol vive en users/{uid}.role y el vendedor
 // no puede cambiárselo.
@@ -24,11 +25,19 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deviceId']));
     }
 
+    // Reenvío idéntico (se cortó la señal a mitad del envío): solo cambian
+    // la hora de llegada al servidor y la hora del celular al enviar.
+    function isResend() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['receivedAt', 'sentAt']);
+    }
+    function isIsoTime(v) { return v is string && v.size() >= 20 && v.size() <= 30; }
+
     // Jornadas, paquetes de ruta, visitas, fotos y pedidos: del vendedor que los crea.
     match /{col}/{id} {
-      allow read: if col in ['shifts', 'trackBatches', 'visits', 'photos', 'orders']
+      allow read: if col in ['shifts', 'trackBatches', 'visits', 'photos', 'placePhotos', 'orders']
         && (isAdmin() || (isSeller() && ownsExisting()));
-      allow create: if col in ['shifts', 'visits', 'photos', 'orders']
+      allow create: if col in ['shifts', 'orders']
         && isSeller() && ownsNew();
       // Paso 4: paquete de ruta con tope de 500 puntos (ver AppConfig).
       allow create: if col == 'trackBatches' && isSeller() && ownsNew()
@@ -36,28 +45,66 @@ service cloud.firestore {
         && request.resource.data.points.size() <= 500
         && request.resource.data.count == request.resource.data.points.size();
       // Los paquetes de ruta no se editan ni se borran: son el registro.
-      // Única excepción: si el celular reenvía el MISMO paquete (se cortó la
-      // señal a mitad del envío), solo puede cambiar la hora de llegada.
       allow update: if col == 'trackBatches' && isSeller() && ownsExisting()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['receivedAt']);
+        && isResend();
       // Jornada: el vendedor solo puede cerrarla (no cambiar su inicio) y,
       // una vez cerrada, ya no la puede tocar (salvo un reenvío idéntico).
       allow update: if col == 'shifts' && isSeller() && ownsExisting() && ownsNew()
         && (
           (resource.data.status == 'active'
             && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['status', 'endedAt', 'endReason', 'endBattery', 'receivedAt']))
-          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['receivedAt'])
+                 .hasOnly(['status', 'endedAt', 'endReason', 'endBattery', 'receivedAt', 'sentAt']))
+          || isResend()
         );
-      allow update: if col in ['visits', 'orders']
+      // Paso 7: visita. Se crea al entrar (o ya cerrada, si no hubo señal).
+      allow create: if col == 'visits' && isSeller() && ownsNew()
+        && request.resource.data.placeId is string
+        && request.resource.data.status in ['open', 'closed']
+        && isIsoTime(request.resource.data.checkInAt);
+      // Al terminar solo se agregan datos de cierre; la entrada no se toca.
+      // Cerrada, ya no se cambia (salvo reenvío idéntico).
+      allow update: if col == 'visits' && isSeller() && ownsExisting() && ownsNew()
+        && (
+          (resource.data.status == 'open'
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'checkOutAt', 'endReason', 'comment', 'photos',
+                           'flags', 'flagCount', 'receivedAt', 'sentAt']))
+          || isResend()
+        );
+      // Paso 7: foto (plan gratis: la imagen va en el documento, en base64).
+      // Tope de ~700 KB de texto para no acercarse al límite de 1 MB.
+      allow create: if col == 'photos' && isSeller() && ownsNew()
+        && request.resource.data.kind in ['before', 'after']
+        && request.resource.data.visitId is string
+        && isIsoTime(request.resource.data.capturedAt)
+        && (!('jpg' in request.resource.data) || request.resource.data.jpg.size() <= 700000);
+      allow update: if col == 'photos' && isSeller() && ownsExisting() && isResend();
+      // Paso 7: foto obligatoria de la fachada al registrar un local
+      // (id = id del local). Igual que las fotos de visita: no se edita.
+      allow create: if col == 'placePhotos' && isActive() && ownsNew()
+        && request.resource.data.placeId == id
+        && isIsoTime(request.resource.data.capturedAt)
+        && (!('jpg' in request.resource.data) || request.resource.data.jpg.size() <= 700000);
+      allow update: if col == 'placePhotos' && isActive() && ownsExisting() && isResend();
+      allow update: if col == 'orders'
         && isSeller() && ownsExisting() && ownsNew();
-      allow update, delete: if col in ['shifts', 'visits', 'photos', 'orders'] && isAdmin();
+      allow update, delete: if col in ['shifts', 'visits', 'photos', 'placePhotos', 'orders'] && isAdmin();
     }
 
+    // Locales: todos los activos los ven; cada vendedor crea los suyos.
+    // Solo el administrador los corrige o borra.
     match /places/{id} {
       allow read: if isActive();
-      allow create: if isActive() && request.resource.data.createdBy == request.auth.uid;
-      allow update, delete: if isAdmin();
+      allow create: if isActive() && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 80
+        && request.resource.data.ruc is string
+        && request.resource.data.ruc.matches('^[0-9]{13}$')
+        && request.resource.data.lat is number && request.resource.data.lng is number
+        && request.resource.data.gh6 is string && request.resource.data.gh6.size() == 6;
+      allow update: if isAdmin()
+        || (isActive() && resource.data.createdBy == request.auth.uid && isResend());
+      allow delete: if isAdmin();
     }
 
     match /tasks/{id} {

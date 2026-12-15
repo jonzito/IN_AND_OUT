@@ -1,0 +1,480 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:inout_core/inout_core.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../photos/photos_module.dart';
+import '../places/places_module.dart';
+import 'visits_module.dart';
+
+/// Pantalla de la visita en curso: fotos de antes, fotos de después,
+/// comentario y "Terminar visita".
+///
+/// Al vendedor no se le muestran las marcas de la revisión (para no enseñar
+/// cómo evitarlas): las ve el administrador.
+class VisitPage extends StatefulWidget {
+  const VisitPage({
+    super.key,
+    required this.visits,
+    required this.camera,
+    required this.location,
+  });
+
+  final VisitsService visits;
+  final PhotoCapture camera;
+  final LocationProbe location;
+
+  @override
+  State<VisitPage> createState() => _VisitPageState();
+}
+
+class _VisitPageState extends State<VisitPage> {
+  OpenVisit? _open;
+  bool _loading = true;
+  String? _busy; // texto mientras se toma o guarda una foto
+  final _comment = TextEditingController();
+  final _thumbs = <String, Uint8List?>{};
+  Timer? _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load(recover: true));
+    // Refresca el tiempo transcurrido.
+    _clock = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    _comment.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({bool recover = false}) async {
+    try {
+      if (recover) await _recoverLostPhoto();
+      final open = await widget.visits.current();
+      if (!mounted) return;
+      if (open != null && _comment.text.isEmpty) {
+        _comment.text = open.visit.comment ?? '';
+      }
+      setState(() {
+        _open = open;
+        _loading = false;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _loading = false);
+      _snack('Error: $e');
+    }
+  }
+
+  /// Si Android cerró la app con la cámara abierta, se recupera la foto.
+  Future<void> _recoverLostPhoto() async {
+    final kind = await widget.visits.pendingKind();
+    if (kind == null) return;
+    try {
+      final photo = await widget.camera.recoverLost();
+      if (photo != null) {
+        final fix = await widget.location.current(
+          timeout: const Duration(seconds: 8),
+        );
+        await widget.visits.addPhoto(kind, photo, fix);
+      }
+    } finally {
+      await widget.visits.setPendingKind(null);
+    }
+  }
+
+  void _snack(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _takePhoto(PhotoKind kind) async {
+    setState(() => _busy = 'Abriendo cámara…');
+    try {
+      await widget.visits.setPendingKind(kind);
+      // La ubicación se pide mientras la cámara está abierta.
+      final fixFuture = widget.location.current(
+        timeout: const Duration(seconds: 20),
+      );
+      final photo = await widget.camera.take();
+      if (photo == null) return;
+      if (mounted) setState(() => _busy = 'Guardando foto…');
+      final fix = await fixFuture;
+      await widget.visits.addPhoto(kind, photo, fix);
+      _thumbs.remove(kind.name);
+    } catch (e) {
+      _snack('No se pudo guardar la foto: $e');
+    } finally {
+      await widget.visits.setPendingKind(null);
+      if (mounted) setState(() => _busy = null);
+      await _load();
+    }
+  }
+
+  Future<void> _showPhoto(StoredPhoto photo) async {
+    final bytes = _thumbs[photo.localId];
+    final delete = await showDialog<bool>(
+      context: context,
+      builder: (context) => Dialog(
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (bytes != null) Image.memory(bytes, fit: BoxFit.contain),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('Tomada a las ${_hhmm(photo.meta.capturedAt)}'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => Navigator.pop(context, true),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Borrar'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Cerrar'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (delete == true) {
+      await widget.visits.removePhoto(photo);
+      _thumbs.remove(photo.localId);
+      await _load();
+    }
+  }
+
+  bool get _photosComplete {
+    final open = _open;
+    if (open == null) return false;
+    return PhotoKind.values.every(
+      (k) => open.of(k).length >= AppConfig.photosMinPerKind,
+    );
+  }
+
+  Future<void> _finish({bool incomplete = false}) async {
+    if (incomplete) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('¿Terminar sin todas las fotos?'),
+          content: const Text(
+            'La visita quedará marcada para revisión del administrador.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Volver'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Terminar'),
+            ),
+          ],
+        ),
+      );
+      if (go != true) return;
+    }
+    setState(() => _busy = 'Guardando visita…');
+    try {
+      await widget.visits.finish(comment: _comment.text);
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      _snack('No se pudo terminar: $e');
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final open = _open;
+    if (_loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (open == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Visita')),
+        body: const Center(child: Text('No hay una visita abierta.')),
+      );
+    }
+    final v = open.visit;
+    final minutes = DateTime.now().difference(v.checkInAt).inMinutes;
+    return PopScope(
+      canPop: _busy == null,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(v.placeName, maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(
+                'Entraste ${_hhmm(v.checkInAt)} · $minutes min',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        body: Stack(
+          children: [
+            ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+              children: [
+                _PhotoSection(
+                  title: 'Fotos de antes',
+                  hint: 'Cómo encontraste el local o la percha.',
+                  photos: open.of(PhotoKind.before),
+                  thumbs: _thumbs,
+                  read: widget.visits.readPhoto,
+                  onAdd: _busy == null
+                      ? () => _takePhoto(PhotoKind.before)
+                      : null,
+                  onTap: _showPhoto,
+                ),
+                const SizedBox(height: 16),
+                _PhotoSection(
+                  title: 'Fotos de después',
+                  hint: 'Cómo quedó al terminar tu trabajo.',
+                  photos: open.of(PhotoKind.after),
+                  thumbs: _thumbs,
+                  read: widget.visits.readPhoto,
+                  onAdd: _busy == null
+                      ? () => _takePhoto(PhotoKind.after)
+                      : null,
+                  onTap: _showPhoto,
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _comment,
+                  maxLines: 3,
+                  maxLength: 500,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    labelText: 'Comentario (opcional)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+            if (_busy != null)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: Colors.black26,
+                  child: Center(
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const CircularProgressIndicator(),
+                            const SizedBox(width: 16),
+                            Text(_busy!),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        bottomNavigationBar: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!_photosComplete)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      'Falta al menos ${AppConfig.photosMinPerKind} foto de '
+                      'antes y ${AppConfig.photosMinPerKind} de después.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                FilledButton.icon(
+                  onPressed: _busy == null && _photosComplete ? _finish : null,
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: const Text('Terminar visita y enviar'),
+                ),
+                if (!_photosComplete)
+                  TextButton(
+                    onPressed: _busy == null
+                        ? () => _finish(incomplete: true)
+                        : null,
+                    child: const Text('Terminar sin todas las fotos'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PhotoSection extends StatelessWidget {
+  const _PhotoSection({
+    required this.title,
+    required this.hint,
+    required this.photos,
+    required this.thumbs,
+    required this.read,
+    required this.onAdd,
+    required this.onTap,
+  });
+
+  final String title;
+  final String hint;
+  final List<StoredPhoto> photos;
+  final Map<String, Uint8List?> thumbs;
+  final Future<Uint8List?> Function(StoredPhoto) read;
+  final VoidCallback? onAdd;
+  final void Function(StoredPhoto) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final canAdd = photos.length < AppConfig.photosMaxPerKind;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(title, style: text.titleMedium)),
+                Text('${photos.length}/${AppConfig.photosMaxPerKind}'),
+              ],
+            ),
+            Text(hint, style: text.bodySmall),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 104,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final p in photos)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: _Thumb(
+                        photo: p,
+                        thumbs: thumbs,
+                        read: read,
+                        onTap: () => onTap(p),
+                      ),
+                    ),
+                  if (canAdd)
+                    SizedBox(
+                      width: 96,
+                      child: OutlinedButton(
+                        onPressed: onAdd,
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.photo_camera_outlined, size: 32),
+                            SizedBox(height: 4),
+                            Text('Tomar foto'),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Thumb extends StatelessWidget {
+  const _Thumb({
+    required this.photo,
+    required this.thumbs,
+    required this.read,
+    required this.onTap,
+  });
+
+  final StoredPhoto photo;
+  final Map<String, Uint8List?> thumbs;
+  final Future<Uint8List?> Function(StoredPhoto) read;
+  final VoidCallback onTap;
+
+  Future<Uint8List?> _bytes() async {
+    if (thumbs.containsKey(photo.localId)) return thumbs[photo.localId];
+    return thumbs[photo.localId] = await read(photo);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
+          width: 96,
+          height: 104,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              FutureBuilder<Uint8List?>(
+                future: _bytes(),
+                builder: (context, snap) => snap.data == null
+                    ? const ColoredBox(color: Colors.black12)
+                    : Image.memory(
+                        snap.data!,
+                        fit: BoxFit.cover,
+                        cacheWidth: 200,
+                      ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: ColoredBox(
+                  color: Colors.black54,
+                  child: Text(
+                    _hhmm(photo.meta.capturedAt),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _hhmm(DateTime t) {
+  final l = t.toLocal();
+  return '${l.hour.toString().padLeft(2, '0')}:'
+      '${l.minute.toString().padLeft(2, '0')}';
+}

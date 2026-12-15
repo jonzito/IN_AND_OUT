@@ -32,11 +32,15 @@ class FirestoreSender implements OutboxSender {
   @override
   Future<void> commit(List<PlannedWrite> writes) async {
     final batch = _db.batch();
+    final sentAt = DateTime.now().toUtc().toIso8601String();
     for (final w in writes) {
       final data = <String, Object?>{
         ...w.data,
         // Hora en que llegó al servidor: sirve para medir el retraso (R04).
         'receivedAt': FieldValue.serverTimestamp(),
+        // Paso 7: hora del celular al enviar. Si difiere mucho de
+        // receivedAt, el celular tiene la hora cambiada (ver hasClockSkew).
+        'sentAt': sentAt,
       };
       batch.set(
         _db.collection(w.collection).doc(w.docId),

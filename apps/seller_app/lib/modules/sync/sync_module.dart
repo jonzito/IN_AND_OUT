@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:inout_core/inout_core.dart';
 
 /// Contrato de la cola única sin internet (decisión de Jon): todo lo que se
@@ -75,17 +77,62 @@ abstract interface class OutboxSender {
   Future<void> commit(List<PlannedWrite> writes);
 }
 
+/// Paso 7: buzón de entrada a la cola para las PANTALLAS.
+///
+/// La cola SQLite la maneja un solo dueño a la vez (el servicio "Jornada
+/// activa" o, si no corre, la pantalla). Para que las pantallas (locales,
+/// visitas, fotos) no escriban a la vez que el servicio, dejan cada dato
+/// en este buzón (un archivo por dato) y el dueño de la cola lo pasa a la
+/// cola en el siguiente envío. Nada se pierde si se cierra la app.
+abstract interface class DocQueue {
+  Future<void> put({
+    required String collection,
+    required String docId,
+    required Map<String, Object?> data,
+    bool merge = true,
+  });
+}
+
+/// Lado del dueño de la cola: lee y vacía el buzón.
+abstract interface class OutboxInbox {
+  /// Datos en el buzón, en el orden en que se dejaron.
+  Future<List<InboxItem>> pending();
+
+  /// Quita un dato del buzón (ya está en la cola).
+  Future<void> remove(InboxItem item);
+
+  Future<int> count();
+}
+
+class InboxItem {
+  const InboxItem({required this.key, required this.payload});
+
+  /// Identifica el dato dentro del buzón (nombre del archivo).
+  final String key;
+
+  /// Igual que [OutboxRow.docPayload].
+  final String payload;
+
+  /// Colección del dato (para agruparlo en la cola).
+  String get collection =>
+      ((jsonDecode(payload) as Map)['c'] as String?) ?? 'docs';
+}
+
 /// Junta la cola local con el servidor. No sabe nada de SQLite ni Firestore.
 class OutboxSync implements SyncQueue {
   OutboxSync({
     required this.store,
     required this.sender,
     required this.sellerId,
+    this.inbox,
   });
 
   final OutboxStore store;
   final OutboxSender sender;
   final String sellerId;
+
+  /// Paso 7: lo que dejaron las pantallas (ver [DocQueue]).
+  final OutboxInbox? inbox;
   bool _flushing = false;
 
   @override
@@ -113,13 +160,31 @@ class OutboxSync implements SyncQueue {
   );
 
   @override
-  Future<int> pendingCount() => store.count();
+  Future<int> pendingCount() async =>
+      await store.count() + (await inbox?.count() ?? 0);
+
+  /// Pasa a la cola lo que las pantallas dejaron en el buzón. Si la app se
+  /// cierra a la mitad, un dato puede quedar en ambos lados: se envía dos
+  /// veces el mismo documento (mismo id), sin duplicar nada.
+  Future<void> _drainInbox() async {
+    final box = inbox;
+    if (box == null) return;
+    for (final item in await box.pending()) {
+      await store.insert(
+        kind: OutboxKind.doc,
+        group: item.collection,
+        payload: item.payload,
+      );
+      await box.remove(item);
+    }
+  }
 
   @override
   Future<int> flush() async {
     if (_flushing) return 0; // ya hay un envío en curso
     _flushing = true;
     try {
+      await _drainInbox();
       await store.assignBatches(
         assignPointBatches(await store.unassignedPoints()),
       );

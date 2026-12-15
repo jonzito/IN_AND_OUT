@@ -52,7 +52,11 @@ const _admin = AppUser(
 void main() {
   testWidgets('sin sesión muestra el login', (tester) async {
     await tester.pumpWidget(
-      SellerApp(auth: FakeAuth(), shiftFactory: FakeShiftService.new),
+      SellerApp(
+        auth: FakeAuth(),
+        shiftFactory: FakeShiftService.new,
+        fieldFactory: fakeField,
+      ),
     );
     await tester.pump();
     expect(find.text('Entrar'), findsOneWidget);
@@ -62,7 +66,11 @@ void main() {
   testWidgets('el vendedor ve su jornada', (tester) async {
     final auth = FakeAuth()..emit(const SignedIn(_seller));
     await tester.pumpWidget(
-      SellerApp(auth: auth, shiftFactory: FakeShiftService.new),
+      SellerApp(
+        auth: auth,
+        shiftFactory: FakeShiftService.new,
+        fieldFactory: fakeField,
+      ),
     );
     await tester.pump();
     await tester.pump();
@@ -76,6 +84,7 @@ void main() {
       SellerApp(
         auth: auth,
         shiftFactory: FakeShiftService.new,
+        fieldFactory: fakeField,
         openRouteStore: () async => FakeRouteStore(),
         showMapTiles: false,
       ),
@@ -91,7 +100,11 @@ void main() {
   testWidgets('el administrador ve su pantalla', (tester) async {
     final auth = FakeAuth()..emit(const SignedIn(_admin));
     await tester.pumpWidget(
-      SellerApp(auth: auth, shiftFactory: FakeShiftService.new),
+      SellerApp(
+        auth: auth,
+        shiftFactory: FakeShiftService.new,
+        fieldFactory: fakeField,
+      ),
     );
     await tester.pump();
     expect(find.text('in and out · Administrador'), findsOneWidget);
@@ -100,7 +113,11 @@ void main() {
   testWidgets('sin perfil no tiene acceso', (tester) async {
     final auth = FakeAuth()..emit(const NoAccess('intruso@gmail.com'));
     await tester.pumpWidget(
-      SellerApp(auth: auth, shiftFactory: FakeShiftService.new),
+      SellerApp(
+        auth: auth,
+        shiftFactory: FakeShiftService.new,
+        fieldFactory: fakeField,
+      ),
     );
     await tester.pump();
     expect(find.textContaining('no tiene acceso'), findsOneWidget);

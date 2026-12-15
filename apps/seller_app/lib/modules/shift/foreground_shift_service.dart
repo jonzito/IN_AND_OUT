@@ -6,8 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:inout_core/inout_core.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../sync/firestore_sender.dart';
-import '../sync/sqlite_outbox_store.dart';
+import '../sync/file_outbox_inbox.dart';
 import '../sync/sync_module.dart';
 import '../tracking/tracking_task.dart';
 import 'active_shift_store.dart';
@@ -69,11 +68,8 @@ class ForegroundShiftService implements ShiftService {
 
   /// Cola usada desde la pantalla, solo cuando el servicio NO está corriendo
   /// (así nunca escriben dos a la vez).
-  Future<OutboxSync> _sync() async => _localSync ??= OutboxSync(
-    store: await SqliteOutboxStore.open(),
-    sender: FirestoreSender(sellerId: user.id),
-    sellerId: user.id,
-  );
+  Future<OutboxSync> _sync() async =>
+      _localSync ??= await openOutboxSync(user.id);
 
   @override
   Future<List<ShiftRequirement>> missingRequirements() async {

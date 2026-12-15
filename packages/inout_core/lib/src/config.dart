@@ -35,7 +35,7 @@ abstract final class AppConfig {
   static const mapAttribution = '© colaboradores de OpenStreetMap';
   static const mapAttributionUrl = 'https://www.openstreetmap.org/copyright';
 
-  /// R11: radio para mostrar locales cercanos y marcar llegada.
+  /// R11: radio para marcar llegada a un local ("estás aquí").
   static const nearbyRadiusMeters = 30.0;
 
   /// Distancia para marcar la salida de un local (evita falsas salidas).
@@ -60,6 +60,10 @@ abstract final class AppConfig {
   /// Tope de operaciones por envío a Firestore (el límite real es 500).
   static const maxWritesPerCommit = 400;
 
+  /// Tope de tamaño por envío. Firestore acepta 10 MB, pero con señal
+  /// débil un envío pequeño llega mejor (unas 10 fotos por tanda).
+  static const maxBytesPerCommit = 2 * 1024 * 1024;
+
   /// Jornada: hora de salida por defecto (hasta que el panel la defina por
   /// vendedor). Formato 24 h.
   static const defaultShiftEndHour = 18;
@@ -73,7 +77,60 @@ abstract final class AppConfig {
   /// R04: tiempo máximo aceptado para que los datos lleguen al panel.
   static const maxDeliveryDelay = Duration(hours: 3);
 
-  /// Fotos: tamaño objetivo tras comprimir y máximo aceptado por Storage.
-  static const photoTargetBytes = 300 * 1024;
-  static const photoMaxBytes = 1024 * 1024;
+  /// Fotos (plan gratis Spark, sin Storage): cada foto se guarda como un
+  /// documento propio en Firestore. Se comprime hasta este tamaño objetivo.
+  static const photoTargetBytes = 150 * 1024;
+
+  /// Tope duro por foto ya comprimida (un documento admite 1 MB y la foto
+  /// viaja en texto base64, que ocupa un tercio más).
+  static const photoMaxBytes = 500 * 1024;
+
+  /// Lado mayor de la foto en píxeles tras reducirla.
+  static const photoMaxSide = 1280;
+
+  /// Paso 7: fotos mínimas y máximas por tipo (antes / después) en una visita.
+  static const photosMinPerKind = 1;
+  static const photosMaxPerKind = 3;
+
+  /// Paso 7: radio para buscar locales cercanos en la lista.
+  static const placesSearchRadiusMeters = 500.0;
+
+  /// Paso 7: si la ubicación tiene más error que esto, no se deja registrar
+  /// un local nuevo (quedaría mal ubicado). Se pide esperar o salir al aire libre.
+  static const placeMaxAccuracyMeters = 30.0;
+
+  // ---------------------------------------------------------------------
+  // Paso 7: validación de horas de las fotos ("los sabidos").
+  // Nada se bloquea: se marca la foto o la visita para que el administrador
+  // la revise. Todos los valores se pueden ajustar aquí.
+  // ---------------------------------------------------------------------
+
+  /// Margen de reloj aceptado alrededor de la visita (entrada / salida).
+  static const photoClockTolerance = Duration(minutes: 2);
+
+  /// Máxima diferencia entre la foto y el formulario: las de "antes" contra
+  /// la hora de entrada y las de "después" contra el envío del formulario.
+  static const photoFormMaxGap = Duration(minutes: 15);
+
+  /// Mínimo entre la primera foto de antes y la última de después: si se
+  /// toman todas seguidas, no hubo trabajo entre medio.
+  static const minBeforeAfterGap = Duration(minutes: 1);
+
+  /// Visita más corta que esto se marca como sospechosa.
+  static const minVisitDuration = Duration(minutes: 2);
+
+  /// Foto de la fachada al registrar un local: debe tomarse como mucho
+  /// este tiempo antes de guardar el formulario.
+  static const placePhotoMaxGap = Duration(minutes: 10);
+
+  /// Foto tomada más lejos que esto del local se marca.
+  static const photoMaxDistanceMeters = 100.0;
+
+  /// La hora interna de la foto (EXIF) no debe diferir de la hora en que la
+  /// app la recibió de la cámara más que esto.
+  static const exifMaxGap = Duration(minutes: 2);
+
+  /// Si la hora del celular difiere de la del servidor más que esto al
+  /// enviar, el celular tiene la hora cambiada (lo revisa el panel).
+  static const maxClockSkew = Duration(minutes: 5);
 }
