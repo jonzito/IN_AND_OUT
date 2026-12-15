@@ -1,71 +1,106 @@
-# Instalar todo en Windows (Paso 2)
+# Instalar todo en Windows (vía ligera, sin Android Studio)
 
-Esto se hace una sola vez en tu computadora. Toma unos 45 minutos, casi todo es
-esperar descargas. Si algo falla, copia el mensaje de error en el hilo.
+Esto se hace una sola vez en cada computadora. Todo va dentro de `C:\src`
+(sin espacios ni tildes en la ruta) y **no necesita permisos de administrador**.
+Si algo falla, copia el mensaje de error en el hilo.
 
-Guías oficiales por si las necesitas:
-[Instalar Flutter con VS Code](https://docs.flutter.dev/install/with-vs-code) ·
-[Configurar Android](https://docs.flutter.dev/platform-integration/android/setup)
+Carpetas que quedan al final:
 
-## 1. Git
+| Carpeta | Qué es |
+|---|---|
+| `C:\src\flutter` | Flutter y Dart |
+| `C:\src\jdk-17` | Java 17 (solo para compilar Android; no toca el Java del sistema) |
+| `C:\src\android-sdk` | SDK de Android (instalado con la Android CLI) |
+| `C:\src\node` | Node.js portable (lo usa la herramienta de Firebase) |
+| `C:\src\IN_AND_OUT` | El proyecto (única carpeta de trabajo) |
 
-1. Descarga Git para Windows: https://git-scm.com/download/win
-2. Instálalo con todas las opciones por defecto (Next, Next, Install).
+## 1. Git y VS Code
 
-## 2. Visual Studio Code y su extensión de Flutter
+1. Git para Windows: https://git-scm.com/download/win (opciones por defecto).
+2. En VS Code instala las extensiones **Flutter** y **Dart** (Ctrl+Shift+X).
 
-Ya tienes VS Code. Ábrelo y:
+## 2. Flutter
 
-1. Ve a Extensiones (Ctrl+Shift+X), busca **Flutter** e instálala (instala también Dart).
-2. Presiona Ctrl+Shift+P, escribe **Flutter: New Project** y Enter.
-3. Te dirá que no encuentra el SDK: elige **Download SDK** y como carpeta
-   `C:\src` (crea la carpeta si no existe). **No** lo pongas en
-   `C:\Program Files` ni en una carpeta con espacios o tildes.
-4. Cuando pregunte si agregar Flutter al PATH, di **Add SDK to PATH**.
-5. Cierra y vuelve a abrir VS Code. Cancela la creación del proyecto de ejemplo.
+1. Descarga el SDK de Flutter (zip) desde https://docs.flutter.dev/install y
+   descomprímelo en `C:\src\flutter`.
+2. Agrega `C:\src\flutter\bin` al PATH del usuario (ver sección 7).
 
-## 3. Android Studio (para el SDK de Android)
+## 3. Java 17 portable
 
-1. Descarga Android Studio: https://developer.android.com/studio e instálalo con
-   las opciones por defecto.
-2. Ábrelo una vez y deja que termine el asistente inicial (descarga el SDK).
-3. En la pantalla de inicio: **More Actions > SDK Manager > SDK Tools**, marca
-   **Android SDK Command-line Tools (latest)** y presiona Apply.
-4. Abre una terminal nueva (PowerShell) y acepta las licencias:
+1. Descarga el **JDK 17 (zip)** para Windows x64 y descomprímelo en `C:\src\jdk-17`.
+2. Dile a Flutter que use ese Java:
 
    ```
+   flutter config --jdk-dir C:\src\jdk-17
+   ```
+
+## 4. SDK de Android sin Android Studio
+
+1. Descarga la **Android CLI** (command-line tools) desde
+   https://developer.android.com/studio (sección "Command line tools only").
+2. Instala las piezas con la CLI nueva (el `sdkmanager` antiguo ya está obsoleto):
+
+   ```
+   android --sdk=C:\src\android-sdk sdk install <pieza>
+   ```
+
+   Las piezas que hacen falta las indica `flutter doctor` (platform-tools,
+   plataforma y build-tools). Si al compilar Gradle pide otra (por ejemplo
+   `ndk/28.2.13676358`), se instala igual: `... sdk install ndk/<versión>`.
+3. Conecta Flutter con el SDK y acepta las licencias:
+
+   ```
+   flutter config --android-sdk C:\src\android-sdk
    flutter doctor --android-licenses
    ```
 
-   Responde `y` a todo.
+4. Revisa: `flutter doctor` debe salir ✓ en **Flutter** y **Android toolchain**.
 
-## 4. Revisar que todo esté bien
+## 5. Celular de pruebas (Samsung)
+
+1. **Ajustes > Acerca del teléfono > Información de software** y toca
+   **Número de compilación** 7 veces.
+2. **Ajustes > Opciones de desarrollador**: activa **Depuración USB**.
+3. Conecta con un **cable de datos** y acepta "¿Permitir depuración USB?".
+4. Comprueba con `flutter devices` que aparece (ej. `SM A325M`). Si solo salen
+   Windows/Chrome/Edge: revisa el permiso en el celular o cambia de cable
+   (algunos son solo de carga).
+5. Sin cable (Android 11+): **Depuración inalámbrica > Vincular con código**, y
+   luego `C:\src\android-sdk\platform-tools\adb pair IP:PUERTO` y
+   `adb connect IP:PUERTO`. PC y celular en la misma red Wi-Fi.
+
+## 6. Herramientas de Firebase (Paso 3)
+
+1. **Node.js portable**: en https://nodejs.org/en/download elige **LTS**,
+   Windows x64, **Standalone Binary (.zip)**. Descomprime en `C:\src\node`.
+2. Permitir scripts de PowerShell para tu usuario (una vez):
+
+   ```
+   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+   ```
+
+   Si la empresa lo bloquea, usa `npm.cmd` y `firebase.cmd` en vez de `npm` y `firebase`.
+3. Firebase CLI y FlutterFire:
+
+   ```
+   npm config set prefix C:\src\node
+   npm install -g firebase-tools
+   dart pub global activate flutterfire_cli
+   firebase login
+   ```
+
+   No uses el binario "firebase-tools-instant-win.exe": en PowerShell falla.
+
+## 7. PATH del usuario
+
+Un solo comando agrega las carpetas sin borrar lo que ya hay. Ajusta la lista y
+luego **cierra y abre VS Code**:
 
 ```
-flutter doctor
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path","User") + ";C:\src\flutter\bin;C:\src\node;$env:LOCALAPPDATA\Pub\Cache\bin", "User")
 ```
 
-Debe salir ✓ en **Flutter** y en **Android toolchain**. Lo de Visual Studio
-(con "Studio", el de Windows) y Chrome puede salir con ✗: no lo necesitamos para
-el celular.
-
-## 5. Preparar el Samsung A17
-
-1. **Ajustes > Acerca del teléfono > Información de software**.
-2. Toca **Número de compilación** 7 veces hasta que diga que el modo
-   desarrollador está activo.
-3. Vuelve a **Ajustes > Opciones de desarrollador** y activa **Depuración USB**.
-4. Conecta el celular por cable USB y acepta el mensaje "¿Permitir depuración USB?".
-5. Si Windows no lo reconoce, instala el controlador USB de Samsung:
-   https://developer.samsung.com/android-usb-driver
-
-Comprueba que Flutter lo ve:
-
-```
-flutter devices
-```
-
-## 6. Bajar el proyecto y abrirlo en el celular
+## 8. Bajar el proyecto y correrlo
 
 ```
 cd C:\src
@@ -73,18 +108,26 @@ git clone https://github.com/jonzito/IN_AND_OUT.git
 cd IN_AND_OUT
 flutter pub get
 cd apps\seller_app
+flutterfire configure --project=in-and-out-6a8bf --platforms=android --android-package-name=com.inandout.seller_app --yes
 flutter run
 ```
 
-La primera vez tarda varios minutos. Al final se abre en el celular la
-pantalla **"in and out · Vendedor"** con la lista de módulos. Con eso el Paso 2
-está listo.
+`flutterfire configure` crea `lib\firebase_options.dart` y
+`android\app\google-services.json`. **No se suben a GitHub** (están en
+`.gitignore`). Para que funcione "Entrar con Google" hay que registrar la huella
+SHA-1 de cada PC en Firebase (Configuración > Tus apps > Android):
 
-## 7. (Opcional) Generar el APK para instalarlo sin cable
+```
+C:\src\jdk-17\bin\keytool -list -v -keystore "$HOME\.android\debug.keystore" -alias androiddebugkey -storepass android -keypass android
+```
+
+La primera compilación tarda varios minutos; las siguientes son rápidas. Con
+`flutter run` abierto, presiona **r** para ver cambios al instante y **q** para salir.
+
+## 9. (Opcional) APK para instalar sin cable
 
 ```
 flutter build apk --release
 ```
 
-El archivo queda en `apps\seller_app\build\app\outputs\flutter-apk\app-release.apk`.
-Lo pasas al celular (WhatsApp, Drive, cable) y lo abres para instalarlo.
+Queda en `apps\seller_app\build\app\outputs\flutter-apk\app-release.apk`.
