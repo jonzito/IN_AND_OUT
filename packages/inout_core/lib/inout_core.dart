@@ -11,6 +11,7 @@ export 'src/geohash.dart';
 export 'src/movement_filter.dart';
 export 'src/models/app_user.dart';
 export 'src/models/place.dart';
+export 'src/models/sales_order.dart';
 export 'src/models/shift.dart';
 export 'src/models/track_batch.dart';
 export 'src/models/track_point.dart';

@@ -8,6 +8,11 @@ const adminModules = <(String, String)>[
   ),
   ('tasks_admin', 'Crear, ver y eliminar actividades por local. (Hecho)'),
   (
+    'orders_admin',
+    'Paso 9: pedidos recibidos por día y vendedor, con marcas de "sabidos" '
+        'y copia para Excel. (Hecho)',
+  ),
+  (
     'users',
     'Hoy: nombres de los vendedores. Más adelante: crear y desactivar '
         'usuarios y ver el celular registrado.',

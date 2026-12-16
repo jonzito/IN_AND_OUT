@@ -51,7 +51,7 @@ const sellerModules = <ModuleInfo>[
   ),
   ModuleInfo(
     'orders',
-    'Formulario de pedido: código, producto, cantidad y comentario, con varias líneas',
+    'Pedido dentro de la visita: varias líneas (código, producto, cantidad) y comentario; viaja en la cola única al terminar la visita',
     'Paso 9',
   ),
 ];

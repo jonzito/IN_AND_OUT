@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:admin_panel/modules/admin_services.dart';
 import 'package:admin_panel/modules/auth/admin_auth.dart';
+import 'package:admin_panel/modules/orders_admin/orders_admin_repository.dart';
 import 'package:admin_panel/modules/places_admin/places_admin_repository.dart';
 import 'package:admin_panel/modules/tasks_admin/tasks_admin_repository.dart';
 import 'package:admin_panel/modules/users/users_repository.dart';
@@ -160,15 +161,29 @@ class FakeUsers implements UsersRepository {
   Stream<List<AppUser>> watchUsers() => Stream.value(const [admin, seller]);
 }
 
+/// Paso 9: pedidos por día (clave = día local a medianoche).
+class FakeOrders implements OrdersAdminRepository {
+  final byDay = <DateTime, List<AdminOrder>>{};
+  final asked = <DateTime>[];
+
+  @override
+  Stream<List<AdminOrder>> watchDay(DateTime day) {
+    asked.add(day);
+    return Stream.value(byDay[day] ?? const []);
+  }
+}
+
 AdminServices fakeServices({
   FakeAuth? auth,
   FakePlaces? places,
   FakeTasks? tasks,
+  FakeOrders? orders,
 }) => AdminServices(
   auth: auth ?? FakeAuth(const AdminSignedIn(admin)),
   places: places ?? FakePlaces(const []),
   tasks: tasks ?? FakeTasks(),
   users: FakeUsers(),
+  orders: orders ?? FakeOrders(),
 );
 
 // PNG de 1x1 para las fotos falsas.

@@ -1,5 +1,7 @@
 import 'package:admin_panel/app.dart';
 import 'package:admin_panel/modules/auth/admin_auth.dart';
+import 'package:admin_panel/modules/orders_admin/orders_admin_page.dart';
+import 'package:admin_panel/modules/orders_admin/orders_admin_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inout_core/inout_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -227,6 +229,104 @@ void main() {
       expect(tasks.created.single.containsKey('placeId'), isFalse);
       expect(tasks.created.single, containsPair('assignedTo', 'all'));
       expect(find.text('Cobrar facturas'), findsOneWidget);
+    });
+  });
+
+  group('Paso 9: pedidos', () {
+    AdminOrder order(
+      String visitId,
+      String sellerId,
+      DateTime at, {
+      List<String> flags = const [],
+      DateTime? sentAt,
+      DateTime? receivedAt,
+    }) => AdminOrder.fromMap(visitId, {
+      'sellerId': sellerId,
+      'visitId': visitId,
+      'shiftId': 's1',
+      'placeId': 'p1',
+      'placeName': 'Tienda Uno',
+      'lines': [
+        {'code': 'A1', 'product': 'Arroz 1 kg', 'qty': 3},
+        {'code': 'B2', 'product': 'Azúcar', 'qty': 2},
+      ],
+      'comment': 'Entregar el lunes',
+      'createdAt': at.toUtc().toIso8601String(),
+      'savedAt': at.toUtc().toIso8601String(),
+      'flags': flags,
+      if (sentAt != null) 'sentAt': sentAt.toUtc().toIso8601String(),
+    }, receivedAt: receivedAt);
+
+    test('marca la hora del celular cambiada', () {
+      final t = DateTime(2026, 12, 15, 10);
+      final o = order(
+        'v1_1',
+        'v1',
+        t,
+        flags: ['outsideVisit', 'desconocida'],
+        sentAt: t,
+        receivedAt: t.add(const Duration(hours: 1)),
+      );
+      expect(o.flags, [OrderFlag.outsideVisit]);
+      expect(o.flagLabels, hasLength(2));
+      expect(o.flagLabels.last, contains('Hora del celular'));
+    });
+
+    test('copia para Excel: una fila por línea', () {
+      final tsv = ordersToTsv([
+        order('v1_1', 'v1', DateTime(2026, 12, 15, 10, 5)),
+      ], (id) => 'Vendedor Uno');
+      final rows = tsv.trim().split('\n');
+      expect(rows, hasLength(3));
+      expect(rows.first, startsWith('Fecha\tHora\tVendedor'));
+      expect(
+        rows[1],
+        '15/12/2026\t10:05\tVendedor Uno\tTienda Uno\tA1\tArroz 1 kg\t3'
+        '\tEntregar el lunes\t\tv1_1',
+      );
+    });
+
+    testWidgets('lista los pedidos del día, filtra y cambia de día', (
+      tester,
+    ) async {
+      await wide(tester);
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final orders = FakeOrders()
+        ..byDay[today] = [
+          order('v1_2', 'v1', today.add(const Duration(hours: 11))),
+          order(
+            'a1_1',
+            'a1',
+            today.add(const Duration(hours: 9)),
+            flags: ['savedAfterLeaving'],
+          ),
+        ];
+      await tester.pumpWidget(
+        AdminPanelApp(services: fakeServices(orders: orders)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pedidos'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 pedidos · 10 unidades'), findsOneWidget);
+      expect(find.text('Tienda Uno · Vendedor Uno'), findsOneWidget);
+      expect(find.text('Tienda Uno · Admin Prueba'), findsOneWidget);
+
+      await tester.tap(find.text('Tienda Uno · Vendedor Uno'));
+      await tester.pumpAndSettle();
+      expect(find.text('Arroz 1 kg'), findsOneWidget);
+      expect(find.text('Comentario: Entregar el lunes'), findsOneWidget);
+
+      await tester.tap(find.text('Solo marcados'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 pedido · 5 unidades'), findsOneWidget);
+      expect(find.text('Tienda Uno · Vendedor Uno'), findsNothing);
+
+      await tester.tap(find.byTooltip('Día anterior'));
+      await tester.pumpAndSettle();
+      expect(find.text('No hay pedidos este día.'), findsOneWidget);
+      expect(orders.asked.last, DateTime(now.year, now.month, now.day - 1));
     });
   });
 }

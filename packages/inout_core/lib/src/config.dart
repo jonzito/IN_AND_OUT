@@ -174,4 +174,26 @@ abstract final class AppConfig {
   /// Si la hora del celular difiere de la del servidor más que esto al
   /// enviar, el celular tiene la hora cambiada (lo revisa el panel).
   static const maxClockSkew = Duration(minutes: 5);
+
+  // ---------------------------------------------------------------------
+  // Paso 9: pedido dentro de la visita.
+  // ---------------------------------------------------------------------
+
+  /// Máximo de líneas por pedido (cada línea: código, producto, cantidad).
+  static const orderMaxLines = 50;
+
+  /// Cantidad máxima por línea (solo números enteros).
+  static const orderMaxQuantity = 99999;
+
+  static const orderCodeMaxLength = 30;
+  static const orderProductMaxLength = 80;
+  static const orderCommentMaxLength = 500;
+
+  /// Si el GPS vio que el vendedor salió del local y el pedido se guardó
+  /// más de este tiempo después, el pedido se marca para revisión.
+  static const orderAfterLeftMaxGap = Duration(minutes: 10);
+
+  /// Ítems (código -> producto) que el celular recuerda para llenar solo
+  /// el producto al escribir un código ya usado.
+  static const orderRememberItems = 300;
 }

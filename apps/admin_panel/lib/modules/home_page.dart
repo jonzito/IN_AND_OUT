@@ -4,6 +4,7 @@ import 'package:inout_core/inout_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'admin_services.dart';
+import 'orders_admin/orders_admin_page.dart';
 import 'places_admin/places_admin_page.dart';
 import 'tasks_admin/tasks_admin_page.dart';
 import 'tasks_admin/tasks_admin_repository.dart';
@@ -123,11 +124,13 @@ class _AdminHomePageState extends State<AdminHomePage> {
         ? const Center(child: CircularProgressIndicator())
         : switch (_tab) {
             0 => PlacesAdminPage(services: widget.services, data: data),
-            _ => TasksAdminPage(services: widget.services, data: data),
+            1 => TasksAdminPage(services: widget.services, data: data),
+            _ => OrdersAdminPage(services: widget.services, data: data),
           };
     const destinations = [
       (Icons.storefront_outlined, Icons.storefront, 'Locales'),
       (Icons.checklist_outlined, Icons.checklist, 'Actividades'),
+      (Icons.receipt_long_outlined, Icons.receipt_long, 'Pedidos'),
     ];
     return Scaffold(
       appBar: AppBar(

@@ -302,6 +302,69 @@ void main() {
     ]);
   });
 
+  testWidgets('Paso 9: pedido con dos líneas dentro de la visita', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await pumpApp(tester);
+    await openPlaces(tester);
+    await tester.tap(find.text('Entrar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tomar foto').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tomar foto').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Tomar pedido'));
+    await tester.pumpAndSettle();
+    expect(find.text('Línea 1'), findsOneWidget);
+
+    // Guardar vacío: avisa y no sale.
+    await tester.tap(find.text('Guardar pedido'));
+    await tester.pumpAndSettle();
+    expect(find.text('Agrega al menos una línea'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('code0')), 'a1');
+    await tester.enterText(find.byKey(const Key('product0')), 'Arroz 1 kg');
+    await tester.enterText(find.byKey(const Key('qty0')), '3');
+    await tester.tap(find.text('Agregar línea'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('code1')), 'B2');
+    await tester.enterText(find.byKey(const Key('product1')), 'Azúcar');
+    await tester.tap(find.byTooltip('Más').last);
+    await tester.pumpAndSettle();
+    expect(find.text('2 líneas · 5 unidades'), findsOneWidget);
+    await tester.tap(find.text('Guardar pedido'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pedido'), findsOneWidget);
+    expect(find.text('2 líneas · 5 u.'), findsOneWidget);
+    expect(find.text('3 × Arroz 1 kg (A1)'), findsOneWidget);
+    expect(find.text('Editar pedido'), findsOneWidget);
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Terminar visita y enviar'),
+    );
+    await tester.pumpAndSettle();
+
+    final collections = [for (final d in queue.docs) d.collection];
+    expect(collections, [
+      Collections.visits,
+      Collections.photos,
+      Collections.photos,
+      Collections.visits,
+      Collections.orders,
+    ]);
+    final order = queue.docs.last;
+    expect(order.id, queue.docs.first.id, reason: 'id del pedido = visita');
+    expect(order.data['lines'], [
+      {'code': 'A1', 'product': 'Arroz 1 kg', 'qty': 3},
+      {'code': 'B2', 'product': 'Azúcar', 'qty': 2},
+    ]);
+    expect(order.data['units'], 5);
+    expect(queue.docs[3].data['orderLines'], 2);
+  });
+
   testWidgets('al terminar la jornada se cierra la visita abierta', (
     tester,
   ) async {

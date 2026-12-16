@@ -30,6 +30,8 @@ class QueueVisitsService implements VisitsService {
 
   static const _pendingKindKey = 'pendingKind';
   static String _doneKey(String visitId) => 'tasksDone:$visitId';
+  static String _orderKey(String visitId) => 'order:$visitId';
+  static const _itemsKey = 'orderItems';
   int _seq = 0;
 
   @override
@@ -152,6 +154,68 @@ class QueueVisitsService implements VisitsService {
     return v;
   }
 
+  // -------------------------------------------------------------------
+  // Paso 9: pedido.
+  // -------------------------------------------------------------------
+
+  Future<SalesOrder?> _order(String visitId) async {
+    final raw = await store.value(_orderKey(visitId));
+    if (raw == null) return null;
+    try {
+      return SalesOrder.fromMap(
+        visitId,
+        (jsonDecode(raw) as Map).cast<String, Object?>(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<SalesOrder?> order() async {
+    final open = await store.openVisit();
+    return open == null ? null : _order(open.id);
+  }
+
+  @override
+  Future<SalesOrder> saveOrder(List<OrderLine> lines, {String? comment}) async {
+    final open = await _requireOpen();
+    final errors = validateOrder(lines, comment: comment);
+    if (errors.isNotEmpty) throw OrderInvalid(errors);
+    final prev = await _order(open.id);
+    final order = prev == null
+        ? SalesOrder.create(
+            visit: open,
+            lines: lines,
+            comment: comment,
+            now: _now(),
+          )
+        : prev.edit(lines: lines, comment: comment, now: _now());
+    await store.setValue(_orderKey(open.id), jsonEncode(order.toMap()));
+    await store.setValue(
+      _itemsKey,
+      jsonEncode(rememberItems(await knownItems(), lines)),
+    );
+    return order;
+  }
+
+  @override
+  Future<void> removeOrder() async {
+    final open = await store.openVisit();
+    if (open != null) await store.setValue(_orderKey(open.id), null);
+  }
+
+  @override
+  Future<Map<String, String>> knownItems() async {
+    final raw = await store.value(_itemsKey);
+    if (raw == null) return {};
+    try {
+      return (jsonDecode(raw) as Map).cast<String, String>();
+    } catch (_) {
+      return {};
+    }
+  }
+
   @override
   Future<StoredPhoto> addPhoto(
     PhotoKind kind,
@@ -257,19 +321,39 @@ class QueueVisitsService implements VisitsService {
         },
       );
     }
+    // Paso 9: el pedido se revisa contra las horas de la visita.
+    final order = await _order(open.id);
+    final orderFlags = order == null
+        ? const <String>[]
+        : [for (final f in auditOrder(closed, order)) f.name];
     await queue.put(
       collection: Collections.visits,
       docId: closed.id,
-      data: closed.toCheckOutMap(
-        photoCounts: {
-          for (final k in PhotoKind.values)
-            k.name: named.where((n) => n.$2.kind == k).length,
-        },
-        flags: audit.visitFlagIds,
-        tasksDone: [for (final t in tasksDone) t.id],
-        tasksPending: tasksPending,
-      ),
+      data: {
+        ...closed.toCheckOutMap(
+          photoCounts: {
+            for (final k in PhotoKind.values)
+              k.name: named.where((n) => n.$2.kind == k).length,
+          },
+          flags: audit.visitFlagIds,
+          tasksDone: [for (final t in tasksDone) t.id],
+          tasksPending: tasksPending,
+        ),
+        // Resumen del pedido en la visita (el detalle va en `orders`).
+        'orderLines': order?.lines.length ?? 0,
+        'orderUnits': order?.units ?? 0,
+      },
     );
+    // El pedido va DESPUÉS de la visita: las reglas comprueban que la
+    // visita sea de este vendedor (ya guardada o en la misma tanda).
+    if (order != null) {
+      await queue.put(
+        collection: Collections.orders,
+        docId: order.id,
+        merge: false,
+        data: order.toMap(flags: orderFlags),
+      );
+    }
     for (final t in tasksDone) {
       try {
         await taskRepo?.markDone(t, visitId: closed.id, at: closed.checkOutAt!);
@@ -278,6 +362,7 @@ class QueueVisitsService implements VisitsService {
       }
     }
     await store.setValue(_doneKey(open.id), null);
+    await store.setValue(_orderKey(open.id), null);
     await store.clear();
     await setPendingKind(null);
     return audit;

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:inout_core/inout_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../orders/orders_module.dart';
 import '../photos/photos_module.dart';
 import '../places/places_module.dart';
 import 'visits_module.dart';
@@ -38,6 +39,7 @@ class _VisitPageState extends State<VisitPage> {
   Timer? _clock;
   List<VisitTask> _tasks = const [];
   Set<String> _done = const {};
+  SalesOrder? _order;
 
   @override
   void initState() {
@@ -62,6 +64,7 @@ class _VisitPageState extends State<VisitPage> {
       final open = await widget.visits.current();
       final tasks = await widget.visits.tasks();
       final done = await widget.visits.doneTasks();
+      final order = await widget.visits.order();
       if (!mounted) return;
       if (open != null && _comment.text.isEmpty) {
         _comment.text = open.visit.comment ?? '';
@@ -70,6 +73,7 @@ class _VisitPageState extends State<VisitPage> {
         _open = open;
         _tasks = tasks;
         _done = done;
+        _order = order;
         _loading = false;
       });
     } catch (e) {
@@ -173,6 +177,28 @@ class _VisitPageState extends State<VisitPage> {
       await widget.visits.setTaskDone(task.id, done);
     } catch (e) {
       _snack('No se pudo guardar: $e');
+    }
+    await _load();
+  }
+
+  /// Paso 9: abre el formulario del pedido.
+  Future<void> _openOrder(String placeName) async {
+    final known = await widget.visits.knownItems();
+    if (!mounted) return;
+    final result = await Navigator.of(context).push<OrderPageResult>(
+      MaterialPageRoute(
+        builder: (_) => OrderPage(
+          placeName: placeName,
+          initial: _order,
+          knownItems: known,
+          onSave: (lines, comment) =>
+              widget.visits.saveOrder(lines, comment: comment),
+          onRemove: widget.visits.removeOrder,
+        ),
+      ),
+    );
+    if (result == OrderPageResult.saved) {
+      _snack('Pedido guardado. Se envía al terminar la visita.');
     }
     await _load();
   }
@@ -309,13 +335,18 @@ class _VisitPageState extends State<VisitPage> {
                   ),
                 ],
                 const SizedBox(height: 16),
+                _OrderSection(
+                  order: _order,
+                  onOpen: _busy == null ? () => _openOrder(v.placeName) : null,
+                ),
+                const SizedBox(height: 16),
                 TextField(
                   controller: _comment,
                   maxLines: 3,
                   maxLength: 500,
                   textCapitalization: TextCapitalization.sentences,
                   decoration: const InputDecoration(
-                    labelText: 'Comentario (opcional)',
+                    labelText: 'Comentario de la visita (opcional)',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -375,6 +406,72 @@ class _VisitPageState extends State<VisitPage> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Paso 9: resumen del pedido de la visita y botón para tomarlo o editarlo.
+class _OrderSection extends StatelessWidget {
+  const _OrderSection({required this.order, required this.onOpen});
+
+  final SalesOrder? order;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final o = order;
+    const shown = 3;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text('Pedido', style: text.titleMedium)),
+                if (o != null)
+                  Text(
+                    '${o.lines.length} '
+                    '${o.lines.length == 1 ? 'línea' : 'líneas'} · '
+                    '${o.units} u.',
+                  ),
+              ],
+            ),
+            if (o == null)
+              Text(
+                'Opcional. Código, producto y cantidad; varias líneas.',
+                style: text.bodySmall,
+              )
+            else ...[
+              const SizedBox(height: 4),
+              for (final l in o.lines.take(shown))
+                Text(
+                  '${l.quantity} × ${l.product} (${l.code})',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              if (o.lines.length > shown)
+                Text('y ${o.lines.length - shown} más…', style: text.bodySmall),
+              if (o.comment case final c?)
+                Text(
+                  c,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.bodySmall,
+                ),
+            ],
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: const Key('orderButton'),
+              onPressed: onOpen,
+              icon: Icon(o == null ? Icons.add_shopping_cart : Icons.edit),
+              label: Text(o == null ? 'Tomar pedido' : 'Editar pedido'),
+            ),
+          ],
         ),
       ),
     );

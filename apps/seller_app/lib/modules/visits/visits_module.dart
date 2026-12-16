@@ -44,6 +44,21 @@ abstract interface class VisitsService {
   /// Paso 8: lo que falta en la visita abierta (null si no hay visita).
   Future<VisitPending?> pending();
 
+  /// Paso 9: pedido de la visita abierta (null si aún no tiene).
+  Future<SalesOrder?> order();
+
+  /// Paso 9: guarda (o corrige) el pedido de la visita abierta en el
+  /// celular. Se envía al terminar la visita, junto con todo lo demás.
+  /// Lanza [OrderInvalid] si alguna línea está mal.
+  Future<SalesOrder> saveOrder(List<OrderLine> lines, {String? comment});
+
+  /// Paso 9: quita el pedido de la visita abierta (aún no se envió).
+  Future<void> removeOrder();
+
+  /// Paso 9: ítems usados antes (código -> producto) para llenar solo el
+  /// producto al escribir un código conocido.
+  Future<Map<String, String>> knownItems();
+
   /// Guarda una foto en el celular (aún no se envía: se puede borrar).
   Future<StoredPhoto> addPhoto(
     PhotoKind kind,
@@ -91,4 +106,13 @@ class StoredPhoto {
 
   final String localId;
   final VisitPhoto meta;
+}
+
+/// Paso 9: el pedido tiene errores (texto listo para mostrar).
+class OrderInvalid implements Exception {
+  const OrderInvalid(this.errors);
+  final List<String> errors;
+
+  @override
+  String toString() => errors.join('\n');
 }

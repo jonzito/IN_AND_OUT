@@ -1,5 +1,6 @@
 rules_version = '2';
 
+// Paso 9: pedidos dentro de la visita (orders/{idDeLaVisita}).
 // Paso 8: visitas con llegada/salida por GPS y actividades precargadas.
 // Paso 7: probadas con el emulador de Firestore (locales, visitas, fotos,
 // jornadas y paquetes de ruta, incluido el reenvío cuando se corta la señal).
@@ -38,7 +39,7 @@ service cloud.firestore {
     match /{col}/{id} {
       allow read: if col in ['shifts', 'trackBatches', 'visits', 'photos', 'placePhotos', 'orders']
         && (isAdmin() || (isSeller() && ownsExisting()));
-      allow create: if col in ['shifts', 'orders']
+      allow create: if col == 'shifts'
         && isSeller() && ownsNew();
       // Paso 4: paquete de ruta con tope de 500 puntos (ver AppConfig).
       allow create: if col == 'trackBatches' && isSeller() && ownsNew()
@@ -71,7 +72,9 @@ service cloud.firestore {
                  .hasOnly(['status', 'checkOutAt', 'endReason', 'comment', 'photos',
                            'flags', 'flagCount', 'receivedAt', 'sentAt',
                            // Paso 8: llegada/salida del GPS y actividades.
-                           'arrivedAt', 'leftAt', 'tasksDone', 'tasksPending']))
+                           'arrivedAt', 'leftAt', 'tasksDone', 'tasksPending',
+                           // Paso 9: resumen del pedido.
+                           'orderLines', 'orderUnits']))
           || isResend()
         );
       // Paso 7: foto (plan gratis: la imagen va en el documento, en base64).
@@ -97,8 +100,25 @@ service cloud.firestore {
       // Paso 8b: la fachada se muestra en "Locales cerca" a todos los
       // vendedores activos (los locales también los ven todos).
       allow read: if col == 'placePhotos' && isActive();
-      allow update: if col == 'orders'
-        && isSeller() && ownsExisting() && ownsNew();
+      // Paso 9: pedido. Id = id de la visita, que debe ser del mismo
+      // vendedor (ya guardada o en el mismo envío). Llega una sola vez, al
+      // terminar la visita, y ya no se edita (salvo reenvío idéntico).
+      allow create: if col == 'orders' && isSeller() && ownsNew()
+        && request.resource.data.visitId == id
+        && getAfter(/databases/$(database)/documents/visits/$(id)).data.sellerId
+             == request.auth.uid
+        && request.resource.data.lines is list
+        && request.resource.data.lines.size() >= 1
+        && request.resource.data.lines.size() <= 50
+        && request.resource.data.lineCount == request.resource.data.lines.size()
+        && request.resource.data.units is int
+        && isIsoTime(request.resource.data.createdAt)
+        && isIsoTime(request.resource.data.savedAt)
+        && (!('comment' in request.resource.data)
+            || (request.resource.data.comment is string
+                && request.resource.data.comment.size() <= 500));
+      allow update: if col == 'orders' && isSeller() && ownsExisting()
+        && isResend();
       allow update, delete: if col in ['shifts', 'visits', 'photos', 'placePhotos', 'orders'] && isAdmin();
     }
 

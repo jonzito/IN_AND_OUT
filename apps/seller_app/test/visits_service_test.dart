@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:inout_core/inout_core.dart';
 import 'package:seller_app/modules/photos/photos_module.dart';
 import 'package:seller_app/modules/visits/queue_visits_service.dart';
+import 'package:seller_app/modules/visits/visits_module.dart';
 
 import 'fakes.dart';
 
@@ -119,5 +120,60 @@ void main() {
       queue.docs.last.data['flags'],
       contains(VisitFlag.notClosedBySeller.name),
     );
+  });
+
+  group('Paso 9: pedido', () {
+    OrderLine line(String code, int qty, [String product = 'Arroz']) =>
+        OrderLine.clean(code: code, product: product, quantity: qty);
+
+    test('se guarda en el celular, se corrige y viaja al final', () async {
+      await visits.checkIn(place: place, shiftId: 's1', fix: here());
+      expect(await visits.order(), isNull);
+      now = now.add(const Duration(minutes: 2));
+      final first = await visits.saveOrder([line('a1', 2)], comment: 'lunes');
+      now = now.add(const Duration(minutes: 3));
+      final edited = await visits.saveOrder([
+        line('A1', 4),
+        line('B2', 1, 'Azúcar'),
+      ]);
+      expect(edited.createdAt.isAtSameMomentAs(first.createdAt), isTrue);
+      expect(edited.units, 5);
+      expect(edited.comment, isNull);
+      expect(queue.docs, hasLength(1), reason: 'aún no se envía');
+      expect(await visits.knownItems(), {'A1': 'Arroz', 'B2': 'Azúcar'});
+
+      await visits.addPhoto(PhotoKind.before, shot(1), here());
+      now = now.add(const Duration(minutes: 10));
+      await visits.addPhoto(PhotoKind.after, shot(2), here());
+      await visits.finish();
+
+      final order = queue.docs.last;
+      expect(order.collection, Collections.orders);
+      expect(order.id, queue.docs.first.id);
+      expect(order.data['lineCount'], 2);
+      expect(order.data['flags'], isEmpty);
+      expect(queue.docs[queue.docs.length - 2].data['orderUnits'], 5);
+      expect(store.kv.keys.where((k) => k.startsWith('order:')), isEmpty);
+      // Los ítems se recuerdan para la próxima visita.
+      expect((await visits.knownItems()).keys, ['A1', 'B2']);
+    });
+
+    test('pedido con errores no se guarda', () async {
+      await visits.checkIn(place: place, shiftId: 's1', fix: here());
+      await expectLater(
+        visits.saveOrder([line('', 0)]),
+        throwsA(isA<OrderInvalid>()),
+      );
+      expect(await visits.order(), isNull);
+    });
+
+    test('quitar el pedido: la visita se envía sin pedido', () async {
+      await visits.checkIn(place: place, shiftId: 's1', fix: here());
+      await visits.saveOrder([line('A1', 1)]);
+      await visits.removeOrder();
+      await visits.finish();
+      expect(queue.docs.map((d) => d.collection), isNot(contains('orders')));
+      expect(queue.docs.last.data['orderLines'], 0);
+    });
   });
 }
