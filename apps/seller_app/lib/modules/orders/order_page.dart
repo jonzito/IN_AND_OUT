@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:inout_core/inout_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'product_catalog.dart';
+
 /// Resultado de la pantalla del pedido.
 enum OrderPageResult { saved, removed }
 
@@ -13,7 +15,7 @@ class OrderPage extends StatefulWidget {
     super.key,
     required this.placeName,
     required this.initial,
-    required this.knownItems,
+    required this.catalog,
     required this.onSave,
     required this.onRemove,
   });
@@ -23,8 +25,9 @@ class OrderPage extends StatefulWidget {
   /// Pedido ya guardado en esta visita (null = pedido nuevo).
   final SalesOrder? initial;
 
-  /// Código -> producto de pedidos anteriores (llena solo el producto).
-  final Map<String, String> knownItems;
+  /// De dónde salen los productos (llena solo el producto al escribir un
+  /// código conocido).
+  final ProductCatalog catalog;
   final Future<void> Function(List<OrderLine> lines, String? comment) onSave;
   final Future<void> Function() onRemove;
 
@@ -105,12 +108,32 @@ class _OrderPageState extends State<OrderPage> {
 
   int get _units => _toSave.fold(0, (s, l) => s + l.quantity);
 
-  void _onCode(_LineFields f) {
-    final known = widget.knownItems[f.code.text.trim().toUpperCase()];
-    if (known != null && !f.productTyped) {
-      f.product.text = known;
-    }
+  Future<void> _onCode(_LineFields f) async {
     setState(() {});
+    final code = f.code.text;
+    Product? known;
+    try {
+      known = await widget.catalog.byCode(code);
+    } catch (_) {
+      known = null; // sin catálogo disponible se escribe a mano
+    }
+    if (!mounted || f.code.text != code) return; // ya escribió otra cosa
+    if (known != null && !f.productTyped) {
+      setState(() => f.product.text = known!.name);
+    }
+  }
+
+  /// Si el catálogo es oficial (no admite texto libre), cada código debe
+  /// existir en él.
+  Future<List<String>> _catalogErrors(List<OrderLine> lines) async {
+    if (widget.catalog.allowsFreeText) return const [];
+    final errors = <String>[];
+    for (var i = 0; i < lines.length; i++) {
+      if (await widget.catalog.byCode(lines[i].code) == null) {
+        errors.add('Línea ${i + 1}: el código no está en el catálogo');
+      }
+    }
+    return errors;
   }
 
   void _addLine() {
@@ -133,7 +156,11 @@ class _OrderPageState extends State<OrderPage> {
 
   Future<void> _save() async {
     final lines = _toSave;
-    final errors = validateOrder(lines, comment: _comment.text);
+    final errors = [
+      ...validateOrder(lines, comment: _comment.text),
+      ...await _catalogErrors(lines),
+    ];
+    if (!mounted) return;
     if (errors.isNotEmpty) {
       setState(() => _errors = errors);
       return;

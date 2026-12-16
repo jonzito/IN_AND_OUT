@@ -140,7 +140,6 @@ void main() {
       expect(edited.units, 5);
       expect(edited.comment, isNull);
       expect(queue.docs, hasLength(1), reason: 'aún no se envía');
-      expect(await visits.knownItems(), {'A1': 'Arroz', 'B2': 'Azúcar'});
 
       await visits.addPhoto(PhotoKind.before, shot(1), here());
       now = now.add(const Duration(minutes: 10));
@@ -154,8 +153,6 @@ void main() {
       expect(order.data['flags'], isEmpty);
       expect(queue.docs[queue.docs.length - 2].data['orderUnits'], 5);
       expect(store.kv.keys.where((k) => k.startsWith('order:')), isEmpty);
-      // Los ítems se recuerdan para la próxima visita.
-      expect((await visits.knownItems()).keys, ['A1', 'B2']);
     });
 
     test('pedido con errores no se guarda', () async {

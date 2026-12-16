@@ -31,7 +31,6 @@ class QueueVisitsService implements VisitsService {
   static const _pendingKindKey = 'pendingKind';
   static String _doneKey(String visitId) => 'tasksDone:$visitId';
   static String _orderKey(String visitId) => 'order:$visitId';
-  static const _itemsKey = 'orderItems';
   int _seq = 0;
 
   @override
@@ -192,10 +191,6 @@ class QueueVisitsService implements VisitsService {
           )
         : prev.edit(lines: lines, comment: comment, now: _now());
     await store.setValue(_orderKey(open.id), jsonEncode(order.toMap()));
-    await store.setValue(
-      _itemsKey,
-      jsonEncode(rememberItems(await knownItems(), lines)),
-    );
     return order;
   }
 
@@ -203,17 +198,6 @@ class QueueVisitsService implements VisitsService {
   Future<void> removeOrder() async {
     final open = await store.openVisit();
     if (open != null) await store.setValue(_orderKey(open.id), null);
-  }
-
-  @override
-  Future<Map<String, String>> knownItems() async {
-    final raw = await store.value(_itemsKey);
-    if (raw == null) return {};
-    try {
-      return (jsonDecode(raw) as Map).cast<String, String>();
-    } catch (_) {
-      return {};
-    }
   }
 
   @override

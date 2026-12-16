@@ -55,10 +55,6 @@ abstract interface class VisitsService {
   /// Paso 9: quita el pedido de la visita abierta (aún no se envió).
   Future<void> removeOrder();
 
-  /// Paso 9: ítems usados antes (código -> producto) para llenar solo el
-  /// producto al escribir un código conocido.
-  Future<Map<String, String>> knownItems();
-
   /// Guarda una foto en el celular (aún no se envía: se puede borrar).
   Future<StoredPhoto> addPhoto(
     PhotoKind kind,

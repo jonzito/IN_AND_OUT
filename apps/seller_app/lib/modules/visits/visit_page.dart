@@ -20,11 +20,15 @@ class VisitPage extends StatefulWidget {
     required this.visits,
     required this.camera,
     required this.location,
+    required this.products,
   });
 
   final VisitsService visits;
   final PhotoCapture camera;
   final LocationProbe location;
+
+  /// Paso 9: catálogo de productos para el pedido.
+  final ProductCatalog products;
 
   @override
   State<VisitPage> createState() => _VisitPageState();
@@ -183,16 +187,20 @@ class _VisitPageState extends State<VisitPage> {
 
   /// Paso 9: abre el formulario del pedido.
   Future<void> _openOrder(String placeName) async {
-    final known = await widget.visits.knownItems();
-    if (!mounted) return;
     final result = await Navigator.of(context).push<OrderPageResult>(
       MaterialPageRoute(
         builder: (_) => OrderPage(
           placeName: placeName,
           initial: _order,
-          knownItems: known,
-          onSave: (lines, comment) =>
-              widget.visits.saveOrder(lines, comment: comment),
+          catalog: widget.products,
+          onSave: (lines, comment) async {
+            await widget.visits.saveOrder(lines, comment: comment);
+            try {
+              await widget.products.remember(lines);
+            } catch (_) {
+              // el pedido ya quedó guardado; recordar es opcional
+            }
+          },
           onRemove: widget.visits.removeOrder,
         ),
       ),

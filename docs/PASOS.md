@@ -21,9 +21,11 @@ paso" y se pasa al siguiente. Cada entrega se prueba caminando con el celular.
 
 ## Ideas anotadas para más adelante
 
-- **Pedidos (después del Paso 9)**: catálogo de productos cargado por el
-  administrador (hoy el vendedor escribe código y producto, y el celular
-  recuerda los que ya usó); precios y totales en dinero; cantidades con
+- **Pedidos (después del Paso 9)**: catálogo de productos desde otra fuente
+  (panel o un enlace del servidor de la empresa, GET/POST). Ya está listo el
+  contrato `ProductCatalog` en el módulo `orders`: basta otra clase que lo
+  cumpla y cambiar una línea en `field_services.dart` (hoy el celular
+  recuerda los productos que el vendedor ya usó); precios y totales en dinero; cantidades con
   decimales (kilos); exportar a CSV/Excel directo o enviar al sistema de la
   empresa desde el servidor propio.
 - **Panel admin en el celular**: por ahora el panel es solo web (Chrome);

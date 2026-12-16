@@ -1,5 +1,6 @@
 import 'package:inout_core/inout_core.dart';
 
+import 'modules/orders/orders_module.dart';
 import 'modules/photos/image_picker_capture.dart';
 import 'modules/photos/photos_module.dart';
 import 'modules/places/firestore_places_repository.dart';
@@ -21,31 +22,43 @@ class FieldServices {
     required this.visits,
     required this.camera,
     required this.tasks,
+    required this.products,
   });
 
   /// Versión real para el vendedor [user].
   factory FieldServices.real(AppUser user) {
     final queue = LazyDocQueue();
     final tasks = FirestoreTasksRepository(sellerId: user.id, queue: queue);
+    final visitStore = SqliteVisitLocalStore();
     return FieldServices(
       places: FirestorePlacesRepository(sellerId: user.id, queue: queue),
       location: GeolocatorLocationProbe(),
       visits: QueueVisitsService(
         sellerId: user.id,
-        store: SqliteVisitLocalStore(),
+        store: visitStore,
         queue: queue,
         taskRepo: tasks,
       ),
       camera: ImagePickerCapture(),
       tasks: tasks,
+      // Paso 9: catálogo de productos. Para usar otra fuente (por ejemplo
+      // el servidor de la empresa), cambiar SOLO esta línea por otra clase
+      // que cumpla ProductCatalog.
+      products: RememberedProductsCatalog(
+        load: () => visitStore.value(_productsKey),
+        save: (json) => visitStore.setValue(_productsKey, json),
+      ),
     );
   }
+
+  static const _productsKey = 'orderItems';
 
   final PlacesRepository places;
   final LocationProbe location;
   final VisitsService visits;
   final PhotoCapture camera;
   final TasksRepository tasks;
+  final ProductCatalog products;
 }
 
 typedef FieldServicesFactory = FieldServices Function(AppUser user);

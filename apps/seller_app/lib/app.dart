@@ -291,6 +291,7 @@ class _SellerHomePageState extends State<SellerHomePage> {
           visits: _field.visits,
           camera: _field.camera,
           location: _field.location,
+          products: _field.products,
         ),
       ),
     );

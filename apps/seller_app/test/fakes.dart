@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:inout_core/inout_core.dart';
 import 'package:seller_app/field_services.dart';
+import 'package:seller_app/modules/orders/orders_module.dart';
 import 'package:seller_app/modules/photos/photos_module.dart';
 import 'package:seller_app/modules/places/places_module.dart';
 import 'package:seller_app/modules/route_map/route_map_module.dart';
@@ -277,5 +278,15 @@ FieldServices fakeField(
     ),
     camera: FakeCamera(),
     tasks: t,
+    products: memoryCatalog(),
+  );
+}
+
+/// Paso 9: catálogo local en memoria.
+RememberedProductsCatalog memoryCatalog([Map<String, String>? kv]) {
+  final m = kv ?? <String, String>{};
+  return RememberedProductsCatalog(
+    load: () async => m['items'],
+    save: (json) async => m['items'] = json,
   );
 }
