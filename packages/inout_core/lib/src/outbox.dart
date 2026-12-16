@@ -216,3 +216,53 @@ PlannedWrite _batchWrite(String batchId, List<OutboxRow> rows, String seller) {
     rowIds: [for (final r in rows) r.id],
   );
 }
+
+/// Paso 10b: ficha "última posición" del vendedor a partir de los paquetes
+/// de ruta que se acaban de enviar (null si no hubo paquetes).
+///
+/// Se sobrescribe en cada envío (1 escritura cada 5 min): así el mapa
+/// "Ahora" del panel lee 1 documento por vendedor en vez de todos los
+/// paquetes. Si en el envío solo hubo pulsos o lecturas sin GPS, se
+/// actualiza la hora de la última señal y la batería, y la posición queda
+/// la anterior (merge).
+PlannedWrite? lastPositionWrite(
+  Iterable<PlannedWrite> sent, {
+  required String sellerId,
+}) {
+  TrackPoint? best;
+  TrackPoint? signal;
+  String? shiftId;
+  for (final w in sent) {
+    if (w.collection != Collections.trackBatches) continue;
+    final points = w.data['points'] as List? ?? const [];
+    for (final raw in points) {
+      final p = TrackPoint.fromMap((raw as Map).cast<String, Object?>());
+      if (signal == null || p.time.isAfter(signal.time)) {
+        signal = p;
+        shiftId = w.data['shiftId'] as String?;
+      }
+      if (p.position == null || p.isMocked) continue;
+      if (best == null || p.time.isAfter(best.time)) best = p;
+    }
+  }
+  if (signal == null) return null;
+  final battery = signal.battery ?? best?.battery;
+  return PlannedWrite(
+    collection: Collections.lastPositions,
+    docId: sellerId,
+    data: {
+      'sellerId': sellerId,
+      'shiftId': ?shiftId,
+      'signalAt': signal.time.toUtc().toIso8601String(),
+      'battery': ?battery,
+      if (best != null) ...{
+        'lat': best.lat,
+        'lng': best.lng,
+        'acc': ?best.accuracyMeters,
+        'at': best.time.toUtc().toIso8601String(),
+      },
+    },
+    merge: true,
+    rowIds: const [],
+  );
+}

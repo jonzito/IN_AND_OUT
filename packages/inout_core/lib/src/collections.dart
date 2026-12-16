@@ -19,6 +19,10 @@ abstract final class Collections {
 
   /// Paso 10b: rutas guardadas con nombre y programación.
   static const routeTemplates = 'routeTemplates';
+
+  /// Paso 10b: última posición de cada vendedor (id = uid; se sobrescribe
+  /// en cada envío). El mapa "Ahora" del panel lee solo esto.
+  static const lastPositions = 'lastPositions';
   static const forms = 'forms';
 }
 

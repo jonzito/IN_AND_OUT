@@ -363,7 +363,7 @@ class FakeLive implements LiveRepository {
   LiveSnapshot snapshot;
 
   @override
-  Stream<LiveSnapshot> watch({Duration window = const Duration(hours: 3)}) =>
+  Stream<LiveSnapshot> watch({Duration window = const Duration(hours: 12)}) =>
       Stream.value(snapshot);
 }
 

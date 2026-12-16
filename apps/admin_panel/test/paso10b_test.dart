@@ -172,23 +172,22 @@ void main() {
     expect(s.plannedVisited, 1);
   });
 
-  test('última posición de cada vendedor', () {
-    TrackPoint p(int min, {double? lat, bool pulse = false, int? bat}) =>
-        TrackPoint(
-          time: DateTime(2026, 12, 16, 10, min),
-          lat: pulse ? null : lat,
-          lng: pulse ? null : -79.9,
-          isPulse: pulse,
-          battery: bat,
-        );
-    final out = latestPositions([
-      ('v1', [p(0, lat: -2.1), p(5, lat: -2.2)]),
-      ('v1', [p(10, pulse: true, bat: 55)]),
-      ('v2', [p(3, lat: -2.3)]),
-    ]);
-    expect(out['v1']!.point.lat, -2.2);
-    expect(out['v1']!.battery, 55);
-    expect(out['v2']!.point.time.minute, 3);
+  test('ficha de última posición', () {
+    final p = livePositionFromMap('v1', {
+      'lat': -2.2,
+      'lng': -79.9,
+      'at': '2026-12-16T15:05:00.000Z',
+      'signalAt': '2026-12-16T15:10:00.000Z',
+      'battery': 55,
+    })!;
+    expect(p.point.lat, -2.2);
+    expect(p.battery, 55);
+    expect(p.lastSignal!.time.isAfter(p.point.time), isTrue);
+    // Solo pulsos hasta ahora: sin posición, no sale en el mapa.
+    expect(
+      livePositionFromMap('v2', {'signalAt': '2026-12-16T15:10:00Z'}),
+      isNull,
+    );
   });
 
   testWidgets('mapa "Ahora": colores y "hace X min"', (tester) async {

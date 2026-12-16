@@ -2,7 +2,8 @@ rules_version = '2';
 
 // Paso 10: usuarios desde el panel (sin quitarse el acceso a sí mismo) y
 // rutas planificadas (plannedRoutes).
-// Paso 10b: rutas guardadas (routeTemplates) y metros de la jornada.
+// Paso 10b: rutas guardadas (routeTemplates), metros de la jornada y
+// última posición de cada vendedor (lastPositions).
 // Paso 9: pedidos dentro de la visita (orders/{idDeLaVisita}).
 // Paso 8: visitas con llegada/salida por GPS y actividades precargadas.
 // Paso 7: probadas con el emulador de Firestore (locales, visitas, fotos,
@@ -220,6 +221,21 @@ service cloud.firestore {
       allow read: if isAdmin() || (isSeller() && ownsExisting());
       allow delete: if isAdmin();
       allow create, update: if isAdmin() && validTemplate(id);
+    }
+
+    // Paso 10b: ficha "última posición" de cada vendedor (id = su uid). El
+    // celular la sobrescribe en cada envío; el mapa "Ahora" del panel lee
+    // solo esto (1 documento por vendedor en vez de todos los paquetes).
+    match /lastPositions/{uid} {
+      allow read: if isAdmin();
+      allow create, update: if isSeller() && request.auth.uid == uid
+        && request.resource.data.sellerId == uid
+        && request.resource.data.keys().hasOnly(['sellerId', 'shiftId', 'signalAt',
+             'battery', 'lat', 'lng', 'acc', 'at', 'receivedAt', 'sentAt'])
+        && isIsoTime(request.resource.data.signalAt)
+        && (!('lat' in request.resource.data) || request.resource.data.lat is number)
+        && (!('lng' in request.resource.data) || request.resource.data.lng is number);
+      allow delete: if isAdmin();
     }
 
     function validTemplate(id) {

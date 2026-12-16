@@ -194,10 +194,12 @@ class OutboxSync implements SyncQueue {
         throw const SyncFailure('Sin conexión con el servidor');
       }
       var sent = 0;
+      final ok = <PlannedWrite>[];
       for (final chunk in chunkWrites(writes)) {
         try {
           await sender.commit(chunk);
           sent += await _done(chunk);
+          ok.addAll(chunk);
         } on SyncRejected {
           // Un dato malo no debe frenar a los demás: se envían uno por uno
           // y se aparta solo el que el servidor rechace.
@@ -205,16 +207,29 @@ class OutboxSync implements SyncQueue {
             try {
               await sender.commit([w]);
               sent += await _done([w]);
+              ok.add(w);
             } on SyncRejected {
               await store.markRejected(w.rowIds);
             }
           }
         }
       }
+      await _sendLastPosition(ok);
       return sent;
     } finally {
       _flushing = false;
     }
+  }
+
+  /// Paso 10b: actualiza la ficha "última posición" (para el mapa "Ahora"
+  /// del panel). Si falla no pasa nada: los paquetes ya llegaron y la
+  /// ficha se corrige en el siguiente envío.
+  Future<void> _sendLastPosition(List<PlannedWrite> sent) async {
+    final w = lastPositionWrite(sent, sellerId: sellerId);
+    if (w == null) return;
+    try {
+      await sender.commit([w]);
+    } catch (_) {}
   }
 
   Future<int> _done(List<PlannedWrite> writes) async {

@@ -2,10 +2,10 @@ import 'package:inout_core/inout_core.dart';
 
 /// Paso 10b: última posición de cada vendedor ("Ahora").
 abstract interface class LiveRepository {
-  /// Última posición conocida de cada vendedor en las últimas [window]
-  /// horas y quién tiene la jornada abierta. Se actualiza sola cuando llega
-  /// un paquete nuevo (cada 5 min por vendedor).
-  Stream<LiveSnapshot> watch({Duration window = const Duration(hours: 3)});
+  /// Última posición de cada vendedor que dio señal en las últimas
+  /// [window] horas y quién tiene la jornada abierta. Se actualiza sola
+  /// cuando el celular envía (cada 5 min por vendedor).
+  Stream<LiveSnapshot> watch({Duration window = const Duration(hours: 12)});
 }
 
 class LivePosition {
@@ -36,27 +36,25 @@ class LiveSnapshot {
   final Map<String, DateTime> activeShifts;
 }
 
-/// Junta los paquetes recibidos en la última posición de cada vendedor.
-Map<String, LivePosition> latestPositions(
-  Iterable<(String sellerId, List<TrackPoint> points)> batches,
-) {
-  final best = <String, TrackPoint>{};
-  final signal = <String, TrackPoint>{};
-  for (final (seller, points) in batches) {
-    for (final p in points) {
-      final s = signal[seller];
-      if (s == null || p.time.isAfter(s.time)) signal[seller] = p;
-      if (p.position == null || p.isMocked) continue;
-      final b = best[seller];
-      if (b == null || p.time.isAfter(b.time)) best[seller] = p;
-    }
-  }
-  return {
-    for (final e in best.entries)
-      e.key: LivePosition(
-        sellerId: e.key,
-        point: e.value,
-        lastSignal: signal[e.key],
-      ),
-  };
+/// Lee la ficha `lastPositions/<vendedor>` que el celular sobrescribe en
+/// cada envío. Null si aún no tiene posición.
+LivePosition? livePositionFromMap(String sellerId, Map<String, Object?> m) {
+  final lat = (m['lat'] as num?)?.toDouble();
+  final lng = (m['lng'] as num?)?.toDouble();
+  final at = DateTime.tryParse(m['at'] as String? ?? '');
+  if (lat == null || lng == null || at == null) return null;
+  final battery = (m['battery'] as num?)?.toInt();
+  final signalAt = DateTime.tryParse(m['signalAt'] as String? ?? '');
+  return LivePosition(
+    sellerId: sellerId,
+    point: TrackPoint(
+      time: at.toLocal(),
+      lat: lat,
+      lng: lng,
+      accuracyMeters: (m['acc'] as num?)?.toDouble(),
+    ),
+    lastSignal: signalAt == null
+        ? null
+        : TrackPoint.pulse(signalAt.toLocal(), battery: battery),
+  );
 }

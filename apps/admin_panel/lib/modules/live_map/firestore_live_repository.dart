@@ -5,9 +5,10 @@ import 'package:inout_core/inout_core.dart';
 
 import 'live_repository.dart';
 
-/// "Ahora" desde Firestore: dos consultas de un solo campo (sin índices):
-/// paquetes de ruta que terminaron en las últimas horas (`to`) y jornadas
-/// abiertas (`status`). Al abrir lee esos documentos; luego solo los nuevos.
+/// "Ahora" desde Firestore: la ficha `lastPositions` de cada vendedor (1
+/// documento por vendedor, el celular la sobrescribe en cada envío) y las
+/// jornadas abiertas. Con 40 vendedores son unas 80 lecturas al abrir y
+/// luego 1 por cada envío mientras la pestaña está abierta.
 class FirestoreLiveRepository implements LiveRepository {
   FirestoreLiveRepository({FirebaseFirestore? db})
     : _db = db ?? FirebaseFirestore.instance;
@@ -15,15 +16,15 @@ class FirestoreLiveRepository implements LiveRepository {
   final FirebaseFirestore _db;
 
   @override
-  Stream<LiveSnapshot> watch({Duration window = const Duration(hours: 3)}) {
-    final since = DateTime.now().subtract(window).toUtc().toIso8601String();
+  Stream<LiveSnapshot> watch({Duration window = const Duration(hours: 12)}) {
+    final since = DateTime.now().subtract(window);
     var positions = <String, LivePosition>{};
     var active = <String, DateTime>{};
-    var gotBatches = false, gotShifts = false;
+    var gotPositions = false, gotShifts = false;
     late final StreamController<LiveSnapshot> ctrl;
     final subs = <StreamSubscription<Object?>>[];
     void emit() {
-      if (gotBatches && gotShifts) {
+      if (gotPositions && gotShifts) {
         ctrl.add(LiveSnapshot(positions: positions, activeShifts: active));
       }
     }
@@ -33,23 +34,17 @@ class FirestoreLiveRepository implements LiveRepository {
         subs
           ..add(
             _db
-                .collection(Collections.trackBatches)
-                .where('to', isGreaterThanOrEqualTo: since)
-                .limit(2000)
+                .collection(Collections.lastPositions)
+                .limit(500)
                 .snapshots()
                 .listen((snap) {
-                  positions = latestPositions([
+                  positions = {
                     for (final d in snap.docs)
-                      (
-                        d.data()['sellerId'] as String? ?? '',
-                        [
-                          for (final p
-                              in (d.data()['points'] as List? ?? const []))
-                            ?_point(p),
-                        ],
-                      ),
-                  ]);
-                  gotBatches = true;
+                      if (livePositionFromMap(d.id, d.data()) case final p?
+                          when (p.lastSignal ?? p.point).time.isAfter(since))
+                        d.id: p,
+                  };
+                  gotPositions = true;
                   emit();
                 }, onError: ctrl.addError),
           )
@@ -81,13 +76,5 @@ class FirestoreLiveRepository implements LiveRepository {
       },
     );
     return ctrl.stream;
-  }
-
-  static TrackPoint? _point(Object? p) {
-    try {
-      return TrackPoint.fromMap((p! as Map).cast<String, Object?>());
-    } catch (_) {
-      return null;
-    }
   }
 }

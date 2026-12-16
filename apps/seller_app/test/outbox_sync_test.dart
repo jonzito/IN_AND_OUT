@@ -122,6 +122,35 @@ void main() {
         .where((w) => w.collection == Collections.trackBatches)
         .toList();
     expect(batches.map((b) => b.data['count']), [3, 1]);
+    // Paso 10b: al final, la ficha con la última posición (la del min 3).
+    final last = sender.received.last;
+    expect(last.collection, Collections.lastPositions);
+    expect(last.docId, 'v1');
+    expect(last.data['at'], '2026-12-15T09:03:00.000Z');
+    expect(last.data['shiftId'], 's1');
+  });
+
+  test('ficha de última posición: con solo pulsos no borra la posición', () {
+    final w = lastPositionWrite([
+      PlannedWrite(
+        collection: Collections.trackBatches,
+        docId: 'b1',
+        data: TrackBatch(
+          sellerId: 'v1',
+          shiftId: 's1',
+          points: [
+            TrackPoint.pulse(DateTime.utc(2026, 12, 15, 10), battery: 40),
+          ],
+        ).toMap(),
+        merge: false,
+        rowIds: const [1],
+      ),
+    ], sellerId: 'v1')!;
+    expect(w.merge, isTrue);
+    expect(w.data['signalAt'], '2026-12-15T10:00:00.000Z');
+    expect(w.data['battery'], 40);
+    expect(w.data.containsKey('lat'), isFalse);
+    expect(lastPositionWrite(const [], sellerId: 'v1'), isNull);
   });
 
   test('un dato rechazado no frena a los demás', () async {

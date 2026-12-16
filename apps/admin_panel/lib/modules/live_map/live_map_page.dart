@@ -159,7 +159,7 @@ class _LiveMapPageState extends State<LiveMapPage> {
         if (ids.isEmpty)
           const Text(
             'Nadie tiene la jornada abierta ni envió ubicación en '
-            'las últimas 3 horas.',
+            'las últimas 12 horas.',
           ),
         for (final id in ids)
           ListTile(

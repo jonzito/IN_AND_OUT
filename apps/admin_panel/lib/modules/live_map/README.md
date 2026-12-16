@@ -8,6 +8,8 @@ vio por última vez y su batería.
 - El celular envía cada 5 min, así que la posición puede tener unos
   minutos de atraso (no es seguimiento segundo a segundo, para cuidar la
   batería y el plan gratis).
-- Lee los paquetes de ruta de las últimas 3 horas y las jornadas abiertas
-  (dos consultas sin índices); después solo lo nuevo.
+- Lee la ficha `lastPositions/<vendedor>` (1 documento por vendedor; el
+  celular la sobrescribe en cada envío, ver `lastPositionWrite` en
+  `inout_core`) y las jornadas abiertas: unas 80 lecturas al abrir con 40
+  vendedores, luego 1 por envío. Oculta a quien no dio señal en 12 horas.
 - Contrato: `LiveRepository`.
