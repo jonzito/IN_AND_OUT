@@ -54,4 +54,9 @@ const sellerModules = <ModuleInfo>[
     'Pedido dentro de la visita: varias líneas (código, producto, cantidad) y comentario; viaja en la cola única al terminar la visita',
     'Paso 9',
   ),
+  ModuleInfo(
+    'planned_route',
+    'Ruta de hoy armada por el administrador en el panel: locales en orden, visto al entrar y números en el mapa',
+    'Paso 10',
+  ),
 ];

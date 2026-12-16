@@ -5,8 +5,12 @@ import 'package:admin_panel/modules/admin_services.dart';
 import 'package:admin_panel/modules/auth/admin_auth.dart';
 import 'package:admin_panel/modules/orders_admin/orders_admin_repository.dart';
 import 'package:admin_panel/modules/places_admin/places_admin_repository.dart';
+import 'package:admin_panel/modules/planned_routes/planned_routes_repository.dart';
+import 'package:admin_panel/modules/routes_map/routes_repository.dart';
+import 'package:admin_panel/modules/stats/stats.dart';
 import 'package:admin_panel/modules/tasks_admin/tasks_admin_repository.dart';
 import 'package:admin_panel/modules/users/users_repository.dart';
+import 'package:admin_panel/modules/visits_report/visits_report_repository.dart';
 import 'package:inout_core/inout_core.dart';
 
 const admin = AppUser(
@@ -157,8 +161,135 @@ class FakeTasks implements TasksAdminRepository {
 }
 
 class FakeUsers implements UsersRepository {
+  FakeUsers([List<AppUser>? initial])
+    : users = [
+        ...(initial ?? const [admin, seller]),
+      ];
+
+  final List<AppUser> users;
+  final _ctrl = StreamController<List<AppUser>>.broadcast();
+  final resets = <String>[];
+
   @override
-  Stream<List<AppUser>> watchUsers() => Stream.value(const [admin, seller]);
+  Stream<List<AppUser>> watchUsers() async* {
+    yield [...users];
+    yield* _ctrl.stream;
+  }
+
+  @override
+  Future<String> create({
+    required String name,
+    required String email,
+    required String password,
+    required UserRole role,
+    required String adminId,
+  }) async {
+    if (users.any((u) => u.email == email.trim())) {
+      throw const UserAdminFailure('Ese correo ya tiene cuenta.');
+    }
+    final id = 'n${users.length}';
+    users.add(AppUser(id: id, name: name.trim(), email: email, role: role));
+    _ctrl.add([...users]);
+    return id;
+  }
+
+  @override
+  Future<void> update(
+    AppUser user, {
+    required String adminId,
+    String? name,
+    UserRole? role,
+    bool? active,
+  }) async {
+    final i = users.indexWhere((u) => u.id == user.id);
+    users[i] = AppUser(
+      id: user.id,
+      name: name ?? user.name,
+      email: user.email,
+      role: role ?? user.role,
+      active: active ?? user.active,
+    );
+    _ctrl.add([...users]);
+  }
+
+  @override
+  Future<void> sendPasswordReset(String email) async => resets.add(email);
+}
+
+/// Paso 10: visitas por día (clave = día local a medianoche).
+class FakeVisits implements VisitsReportRepository {
+  final byDay = <DateTime, List<AdminVisit>>{};
+  final photosByVisit = <String, List<AdminPhoto>>{};
+
+  @override
+  Stream<List<AdminVisit>> watchDay(DateTime day) =>
+      Stream.value(byDay[day] ?? const []);
+
+  @override
+  Future<List<AdminVisit>> range(DateTime from, DateTime to) async => [
+    for (final e in byDay.entries)
+      if (!e.key.isBefore(from) && e.key.isBefore(to)) ...e.value,
+  ];
+
+  @override
+  Future<List<AdminPhoto>> photos(String visitId) async =>
+      photosByVisit[visitId] ?? const [];
+}
+
+class FakeRoutes implements RoutesRepository {
+  final bySeller = <String, List<TrackPoint>>{};
+  final asked = <(String, DateTime)>[];
+
+  @override
+  Future<List<TrackPoint>> dayPoints(String sellerId, DateTime day) async {
+    asked.add((sellerId, day));
+    return bySeller[sellerId] ?? const [];
+  }
+}
+
+class FakePlanned implements PlannedRoutesRepository {
+  final routes = <String, PlannedRoute>{};
+  final saved = <PlannedRoute>[];
+  final _ctrl = StreamController<void>.broadcast();
+
+  @override
+  Stream<PlannedRoute?> watch(String sellerId, DateTime day) async* {
+    final id = PlannedRoute.idFor(sellerId, day);
+    yield routes[id];
+    await for (final _ in _ctrl.stream) {
+      yield routes[id];
+    }
+  }
+
+  @override
+  Future<List<PlannedRoute>> range(DateTime from, DateTime to) async =>
+      routes.values.toList();
+
+  @override
+  Future<void> save(PlannedRoute route, {required String adminId}) async {
+    saved.add(route);
+    routes[route.id] = route;
+    _ctrl.add(null);
+  }
+
+  @override
+  Future<void> delete(String sellerId, DateTime day) async {
+    routes.remove(PlannedRoute.idFor(sellerId, day));
+    _ctrl.add(null);
+  }
+}
+
+class FakeStats implements StatsSource {
+  FakeStats([this.input = const StatsInput()]);
+
+  StatsInput input;
+  final asked = <(DateTime, DateTime)>[];
+
+  @override
+  Future<StatsInput> load(DateTime from, DateTime to) async {
+    asked.add((from, to));
+    return input;
+  }
 }
 
 /// Paso 9: pedidos por día (clave = día local a medianoche).
@@ -178,13 +309,29 @@ AdminServices fakeServices({
   FakePlaces? places,
   FakeTasks? tasks,
   FakeOrders? orders,
-}) => AdminServices(
-  auth: auth ?? FakeAuth(const AdminSignedIn(admin)),
-  places: places ?? FakePlaces(const []),
-  tasks: tasks ?? FakeTasks(),
-  users: FakeUsers(),
-  orders: orders ?? FakeOrders(),
-);
+  FakeUsers? users,
+  FakeVisits? visits,
+  FakeRoutes? routes,
+  FakePlanned? planned,
+  FakeStats? stats,
+}) {
+  final v = visits ?? FakeVisits();
+  return AdminServices(
+    auth: auth ?? FakeAuth(const AdminSignedIn(admin)),
+    places: places ?? FakePlaces(const []),
+    tasks: tasks ?? FakeTasks(),
+    users: users ?? FakeUsers(),
+    orders: orders ?? FakeOrders(),
+    visits: v,
+    routes: routes ?? FakeRoutes(),
+    plannedRoutes: planned ?? FakePlanned(),
+    stats: stats ?? FakeStats(),
+    // Sin mapa de fondo en las pruebas (no se descarga nada).
+  );
+}
+
+/// PNG de 1x1 para las fotos falsas.
+Uint8List get onePixelPng => _png;
 
 // PNG de 1x1 para las fotos falsas.
 final _png = Uint8List.fromList(const [

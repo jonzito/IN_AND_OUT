@@ -28,6 +28,7 @@ class RouteMapPage extends StatefulWidget {
     this.places,
     this.onEnter,
     this.loadTasks,
+    this.loadPlanned,
   });
 
   final RouteStoreOpener openStore;
@@ -42,6 +43,9 @@ class RouteMapPage extends StatefulWidget {
   /// Paso 8b: actividades guardadas (los locales sin actividades se ven
   /// en gris).
   final Future<List<VisitTask>> Function()? loadTasks;
+
+  /// Paso 10: ruta planificada por el administrador (números en el mapa).
+  final Future<PlannedRoute?> Function()? loadPlanned;
 
   /// En pruebas se apaga para no descargar mapas.
   final bool showTiles;
@@ -61,6 +65,7 @@ class _RouteMapPageState extends State<RouteMapPage> {
   Map<String, int> _counts = const {};
   LatLng? _placesCenter;
   bool _loadingPlaces = false;
+  PlannedRoute? _planned;
 
   @override
   void initState() {
@@ -68,6 +73,16 @@ class _RouteMapPageState extends State<RouteMapPage> {
     // Cada lectura del GPS (una por minuto) vuelve a leer la ruta.
     _sub = widget.shiftService.watch().listen((_) => unawaited(_load()));
     unawaited(_load());
+    unawaited(_loadPlanned());
+  }
+
+  Future<void> _loadPlanned() async {
+    try {
+      final r = await widget.loadPlanned?.call();
+      if (mounted && r != null) setState(() => _planned = r);
+    } catch (_) {
+      // Sin ruta planificada el mapa sigue igual.
+    }
   }
 
   @override
@@ -322,6 +337,17 @@ class _RouteMapPageState extends State<RouteMapPage> {
           ),
         PolylineLayer(
           polylines: [
+            // Paso 10: ruta planificada, punteada, en el orden pedido.
+            if ((_planned?.stops.length ?? 0) > 1)
+              Polyline(
+                points: [
+                  for (final st in _planned!.stops)
+                    ll.LatLng(st.position.lat, st.position.lng),
+                ],
+                color: scheme.tertiary,
+                strokeWidth: 3,
+                pattern: StrokePattern.dashed(segments: const [6, 6]),
+              ),
             for (final (a, b) in route.gaps)
               Polyline(
                 points: [_ll(a), _ll(b)],
@@ -391,6 +417,35 @@ class _RouteMapPageState extends State<RouteMapPage> {
               ),
           ],
         ),
+        // Paso 10: números de la ruta planificada.
+        if (_planned case final planned?)
+          MarkerLayer(
+            markers: [
+              for (var i = 0; i < planned.stops.length; i++)
+                Marker(
+                  point: ll.LatLng(
+                    planned.stops[i].position.lat,
+                    planned.stops[i].position.lng,
+                  ),
+                  width: 24,
+                  height: 24,
+                  alignment: Alignment.bottomLeft,
+                  child: Tooltip(
+                    message: '${i + 1}. ${planned.stops[i].name}',
+                    child: CircleAvatar(
+                      backgroundColor: scheme.tertiary,
+                      child: Text(
+                        '${i + 1}',
+                        style: TextStyle(
+                          color: scheme.onTertiary,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         MarkerLayer(
           markers: [
             Marker(

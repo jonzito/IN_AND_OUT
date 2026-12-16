@@ -14,7 +14,7 @@ El detalle de qué hace la app está en el manual (requisitos R01 a R16).
 | App del vendedor | Flutter Android (`apps/seller_app`) |
 | Panel del administrador | Flutter web en Firebase Hosting (`apps/admin_panel`) |
 | Login, datos, fotos | Firebase: Authentication, Cloud Firestore, Cloud Storage |
-| Mapa | Google Maps SDK para Android |
+| Mapa | OpenStreetMap con `flutter_map` (gratis, sin tarjeta; proveedor intercambiable) |
 
 ## Estructura (modular)
 
@@ -22,9 +22,11 @@ El detalle de qué hace la app está en el manual (requisitos R01 a R16).
 IN_AND_OUT/
 ├─ apps/
 │  ├─ seller_app/          App Android del vendedor
-│  │  └─ lib/modules/      auth, shift, tracking, sync, places, visits, tasks, photos, orders
+│  │  └─ lib/modules/      auth, shift, tracking, sync, route_map, places, visits, tasks,
+│  │                       photos, orders, planned_route
 │  └─ admin_panel/         Panel web del administrador
-│     └─ lib/modules/      auth, routes_map, visits_report, tasks_admin, users, forms_builder
+│     └─ lib/modules/      auth, places_admin, tasks_admin, orders_admin, visits_report,
+│                          routes_map, planned_routes, stats, users, forms_builder
 ├─ packages/
 │  └─ inout_core/          Código compartido: roles, modelos, distancias, RUC,
 │                          regla de llegada/salida (con pruebas)

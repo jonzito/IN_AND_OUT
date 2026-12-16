@@ -196,4 +196,8 @@ abstract final class AppConfig {
   /// Ítems (código -> producto) que el celular recuerda para llenar solo
   /// el producto al escribir un código ya usado.
   static const orderRememberItems = 300;
+
+  /// Paso 10: máximo de locales en una ruta planificada por el
+  /// administrador (un día de trabajo).
+  static const plannedRouteMaxStops = 40;
 }

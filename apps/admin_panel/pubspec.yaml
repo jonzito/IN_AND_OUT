@@ -17,6 +17,10 @@ dependencies:
   firebase_auth: ^7.2.0
   cloud_firestore: ^7.3.0
   url_launcher: ^6.3.2
+  # Paso 10: mapa de rutas (OpenStreetMap, sin tarjeta). Mismo paquete
+  # que la app del vendedor.
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
 
 dev_dependencies:
   flutter_test:

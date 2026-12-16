@@ -12,6 +12,10 @@ abstract final class Collections {
   /// Paso 7: foto de la fachada de cada local (id = id del local).
   static const placePhotos = 'placePhotos';
   static const orders = 'orders';
+
+  /// Paso 10: ruta planificada por el administrador
+  /// (id = `<vendedor>_<AAAA-MM-DD>`).
+  static const plannedRoutes = 'plannedRoutes';
   static const forms = 'forms';
 }
 

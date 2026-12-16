@@ -6,8 +6,13 @@ import 'package:material_ui/material_ui.dart';
 import 'admin_services.dart';
 import 'orders_admin/orders_admin_page.dart';
 import 'places_admin/places_admin_page.dart';
+import 'planned_routes/planned_routes_page.dart';
+import 'routes_map/routes_map_page.dart';
+import 'stats/stats_page.dart';
 import 'tasks_admin/tasks_admin_page.dart';
 import 'tasks_admin/tasks_admin_repository.dart';
+import 'users/users_admin_page.dart';
+import 'visits_report/visits_report_page.dart';
 
 /// Datos que comparten las pantallas del panel (se leen una sola vez y se
 /// actualizan solos).
@@ -50,6 +55,18 @@ class AdminData {
   int pendingFor(String placeId) =>
       tasks.where((t) => !t.task.done && t.task.placeId == placeId).length;
 }
+
+/// Módulos del menú, en orden (el número es la pestaña).
+const adminDestinations = [
+  (Icons.storefront_outlined, Icons.storefront, 'Locales'),
+  (Icons.checklist_outlined, Icons.checklist, 'Actividades'),
+  (Icons.receipt_long_outlined, Icons.receipt_long, 'Pedidos'),
+  (Icons.fact_check_outlined, Icons.fact_check, 'Visitas'),
+  (Icons.map_outlined, Icons.map, 'Mapa de rutas'),
+  (Icons.alt_route_outlined, Icons.alt_route, 'Planificar'),
+  (Icons.insights_outlined, Icons.insights, 'Estadísticas'),
+  (Icons.group_outlined, Icons.group, 'Usuarios'),
+];
 
 class AdminHomePage extends StatefulWidget {
   const AdminHomePage({super.key, required this.services, required this.admin});
@@ -118,20 +135,21 @@ class _AdminHomePageState extends State<AdminHomePage> {
             users: users,
           );
     final wide = MediaQuery.sizeOf(context).width >= 720;
+    final services = widget.services;
     final body = _error != null
         ? Center(child: Text(_error!))
         : data == null
         ? const Center(child: CircularProgressIndicator())
         : switch (_tab) {
-            0 => PlacesAdminPage(services: widget.services, data: data),
-            1 => TasksAdminPage(services: widget.services, data: data),
-            _ => OrdersAdminPage(services: widget.services, data: data),
+            0 => PlacesAdminPage(services: services, data: data),
+            1 => TasksAdminPage(services: services, data: data),
+            2 => OrdersAdminPage(services: services, data: data),
+            3 => VisitsReportPage(services: services, data: data),
+            4 => RoutesMapPage(services: services, data: data),
+            5 => PlannedRoutesPage(services: services, data: data),
+            6 => StatsPage(services: services, data: data),
+            _ => UsersAdminPage(services: services, data: data),
           };
-    const destinations = [
-      (Icons.storefront_outlined, Icons.storefront, 'Locales'),
-      (Icons.checklist_outlined, Icons.checklist, 'Actividades'),
-      (Icons.receipt_long_outlined, Icons.receipt_long, 'Pedidos'),
-    ];
     return Scaffold(
       appBar: AppBar(
         title: const Text('in and out · Panel'),
@@ -156,35 +174,52 @@ class _AdminHomePageState extends State<AdminHomePage> {
       body: wide
           ? Row(
               children: [
-                NavigationRail(
-                  selectedIndex: _tab,
-                  onDestinationSelected: (i) => setState(() => _tab = i),
-                  labelType: NavigationRailLabelType.all,
-                  destinations: [
-                    for (final (icon, selected, label) in destinations)
-                      NavigationRailDestination(
-                        icon: Icon(icon),
-                        selectedIcon: Icon(selected),
-                        label: Text(label),
+                // 8 módulos: si la ventana es baja, el menú se desplaza.
+                LayoutBuilder(
+                  builder: (context, box) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: box.maxHeight),
+                      child: IntrinsicHeight(
+                        child: NavigationRail(
+                          selectedIndex: _tab,
+                          onDestinationSelected: (i) =>
+                              setState(() => _tab = i),
+                          labelType: NavigationRailLabelType.all,
+                          destinations: [
+                            for (final (icon, selected, label)
+                                in adminDestinations)
+                              NavigationRailDestination(
+                                icon: Icon(icon),
+                                selectedIcon: Icon(selected),
+                                label: Text(label),
+                              ),
+                          ],
+                        ),
                       ),
-                  ],
+                    ),
+                  ),
                 ),
                 const VerticalDivider(width: 1),
                 Expanded(child: body),
               ],
             )
           : body,
-      bottomNavigationBar: wide
+      // En pantallas angostas los 8 módulos van en un menú lateral.
+      drawer: wide
           ? null
-          : NavigationBar(
+          : NavigationDrawer(
               selectedIndex: _tab,
-              onDestinationSelected: (i) => setState(() => _tab = i),
-              destinations: [
-                for (final (icon, selected, label) in destinations)
-                  NavigationDestination(
+              onDestinationSelected: (i) {
+                setState(() => _tab = i);
+                Navigator.pop(context);
+              },
+              children: [
+                const SizedBox(height: 12),
+                for (final (icon, selected, label) in adminDestinations)
+                  NavigationDrawerDestination(
                     icon: Icon(icon),
                     selectedIcon: Icon(selected),
-                    label: label,
+                    label: Text(label),
                   ),
               ],
             ),

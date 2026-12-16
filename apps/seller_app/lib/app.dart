@@ -10,6 +10,7 @@ import 'modules/auth/login_page.dart';
 import 'modules/modules.dart';
 import 'modules/places/nearby_places_panel.dart';
 import 'modules/places/places_page.dart';
+import 'modules/planned_route/planned_route_card.dart';
 import 'modules/route_map/route_map_module.dart';
 import 'modules/route_map/route_map_page.dart';
 import 'modules/route_map/sqlite_route_store.dart';
@@ -281,6 +282,10 @@ class _SellerHomePageState extends State<SellerHomePage> {
       _snack('$e');
       return;
     }
+    // Paso 10: visto en "Ruta de hoy" (si el local está en la ruta).
+    try {
+      await _field.plannedRoute?.markVisited(place.id);
+    } catch (_) {}
     await _openVisitPage();
   }
 
@@ -331,6 +336,7 @@ class _SellerHomePageState extends State<SellerHomePage> {
         showTiles: widget.showMapTiles,
         places: _field.places,
         loadTasks: _field.tasks.cached,
+        loadPlanned: _field.plannedRoute?.today,
         onEnter: (place) {
           Navigator.of(context).pop();
           unawaited(_enter(place, null));
@@ -379,6 +385,13 @@ class _SellerHomePageState extends State<SellerHomePage> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _openVisitPage,
               ),
+            ),
+          // Paso 10: ruta del día que armó el administrador.
+          if (_field.plannedRoute case final planned?)
+            PlannedRouteCard(
+              source: planned,
+              refreshToken: _visitsDone,
+              onEnter: (place) => unawaited(_enter(place, null)),
             ),
           // Paso 8b: panel principal con los locales cercanos.
           NearbyPlacesPanel(

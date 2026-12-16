@@ -6,6 +6,7 @@ import 'package:seller_app/field_services.dart';
 import 'package:seller_app/modules/orders/orders_module.dart';
 import 'package:seller_app/modules/photos/photos_module.dart';
 import 'package:seller_app/modules/places/places_module.dart';
+import 'package:seller_app/modules/planned_route/planned_route_module.dart';
 import 'package:seller_app/modules/route_map/route_map_module.dart';
 import 'package:seller_app/modules/shift/shift_module.dart';
 import 'package:seller_app/modules/sync/sync_module.dart';
@@ -265,6 +266,7 @@ FieldServices fakeField(
   MemoryVisitStore? store,
   MemoryDocQueue? queue,
   FakeTasks? tasks,
+  PlannedRouteSource? plannedRoute,
 }) {
   final t = tasks ?? FakeTasks();
   return FieldServices(
@@ -279,7 +281,25 @@ FieldServices fakeField(
     camera: FakeCamera(),
     tasks: t,
     products: memoryCatalog(),
+    plannedRoute: plannedRoute,
   );
+}
+
+/// Paso 10: ruta planificada en memoria.
+class FakePlannedSource implements PlannedRouteSource {
+  FakePlannedSource([this.route]);
+
+  PlannedRoute? route;
+  final visited = <String>{};
+
+  @override
+  Future<PlannedRoute?> today() async => route;
+
+  @override
+  Future<Set<String>> visitedToday() async => {...visited};
+
+  @override
+  Future<void> markVisited(String placeId) async => visited.add(placeId);
 }
 
 /// Paso 9: catálogo local en memoria.

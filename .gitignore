@@ -23,6 +23,8 @@ build/
 **/GoogleService-Info.plist
 **/firebase_options.dart
 .firebaserc
+# Caché de Firebase Hosting (se crea al hacer deploy; no va al repositorio)
+.firebase/
 firebase-debug.log
 firestore-debug.log
 storage-debug.log

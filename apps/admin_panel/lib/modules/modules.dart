@@ -14,15 +14,29 @@ const adminModules = <(String, String)>[
   ),
   (
     'users',
-    'Hoy: nombres de los vendedores. Más adelante: crear y desactivar '
-        'usuarios y ver el celular registrado.',
+    'Paso 10: crear vendedores y administradores, cambiar nombre o rol, '
+        'desactivar y enviar el correo para cambiar la contraseña. (Hecho)',
   ),
   (
     'visits_report',
-    'Más adelante: visitas con llegada/salida, fotos de antes y después, '
-        'formularios y marcas de "sabidos".',
+    'Paso 10: visitas por día con llegada/salida, tiempo en el local, '
+        'fotos de antes y después, actividades, pedido y marcas de '
+        '"sabidos". (Hecho)',
   ),
-  ('routes_map', 'Más adelante: ruta del día por vendedor y fecha en el mapa.'),
-  ('stats', 'Más adelante: estadísticas por vendedor y por local.'),
+  (
+    'routes_map',
+    'Paso 10: ruta recorrida por vendedor y día en el mapa, tiempos por '
+        'local y cumplimiento de la ruta planificada. (Hecho)',
+  ),
+  (
+    'planned_routes',
+    'Paso 10: el administrador arma la ruta del día (locales en orden); '
+        'el vendedor la ve en "Ruta de hoy". (Hecho)',
+  ),
+  (
+    'stats',
+    'Paso 10: estadísticas por vendedor y por local (hoy, ayer, 7 y 30 '
+        'días) con copia para Excel. (Hecho)',
+  ),
   ('forms_builder', 'Crear formularios nuevos (fase 2).'),
 ];

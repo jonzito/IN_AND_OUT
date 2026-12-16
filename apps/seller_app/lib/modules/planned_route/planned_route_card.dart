@@ -1,0 +1,108 @@
+import 'dart:async';
+
+import 'package:inout_core/inout_core.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'planned_route_module.dart';
+
+/// Paso 10: "Ruta de hoy" en la pantalla principal. Lista los locales que
+/// el administrador pidió visitar, en orden, con un visto en los que ya
+/// entró. Si no hay ruta para hoy no se muestra nada.
+class PlannedRouteCard extends StatefulWidget {
+  const PlannedRouteCard({
+    super.key,
+    required this.source,
+    required this.onEnter,
+    this.refreshToken = 0,
+    this.now,
+  });
+
+  final PlannedRouteSource source;
+  final void Function(Place place) onEnter;
+
+  /// Cambiarlo vuelve a leer los visitados (al terminar una visita).
+  final int refreshToken;
+
+  /// Para las pruebas.
+  final DateTime Function()? now;
+
+  @override
+  State<PlannedRouteCard> createState() => _PlannedRouteCardState();
+}
+
+class _PlannedRouteCardState extends State<PlannedRouteCard> {
+  PlannedRoute? _route;
+  Set<String> _visited = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(PlannedRouteCard old) {
+    super.didUpdateWidget(old);
+    if (old.refreshToken != widget.refreshToken) unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await widget.source.today();
+      final v = await widget.source.visitedToday();
+      if (mounted) {
+        setState(() {
+          _route = r;
+          _visited = v;
+        });
+      }
+    } catch (_) {
+      // Sin ruta la pantalla sigue funcionando igual.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = _route;
+    if (r == null || r.stops.isEmpty) return const SizedBox.shrink();
+    final done = r.stops.where((s) => _visited.contains(s.placeId)).length;
+    final next = r.stops.indexWhere((s) => !_visited.contains(s.placeId));
+    final scheme = Theme.of(context).colorScheme;
+    final day = (widget.now ?? DateTime.now)();
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: ExpansionTile(
+        initiallyExpanded: true,
+        leading: const Icon(Icons.alt_route),
+        title: Text('Ruta de hoy: $done de ${r.stops.length} locales'),
+        subtitle: r.note == null ? null : Text(r.note!),
+        children: [
+          for (var i = 0; i < r.stops.length; i++)
+            ListTile(
+              dense: true,
+              leading: CircleAvatar(
+                radius: 14,
+                backgroundColor: _visited.contains(r.stops[i].placeId)
+                    ? Colors.green.shade700
+                    : i == next
+                    ? scheme.primary
+                    : Colors.grey,
+                child: _visited.contains(r.stops[i].placeId)
+                    ? const Icon(Icons.check, size: 16, color: Colors.white)
+                    : Text(
+                        '${i + 1}',
+                        style: const TextStyle(color: Colors.white),
+                      ),
+              ),
+              title: Text(r.stops[i].name),
+              subtitle: i == next ? const Text('Siguiente') : null,
+              trailing: TextButton(
+                onPressed: () => widget.onEnter(placeFromStop(r.stops[i], day)),
+                child: const Text('Entrar'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

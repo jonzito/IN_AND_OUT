@@ -6,6 +6,8 @@ import 'modules/photos/photos_module.dart';
 import 'modules/places/firestore_places_repository.dart';
 import 'modules/places/geolocator_location_probe.dart';
 import 'modules/places/places_module.dart';
+import 'modules/planned_route/firestore_planned_route_source.dart';
+import 'modules/planned_route/planned_route_module.dart';
 import 'modules/sync/file_outbox_inbox.dart';
 import 'modules/tasks/firestore_tasks_repository.dart';
 import 'modules/tasks/tasks_module.dart';
@@ -23,6 +25,7 @@ class FieldServices {
     required this.camera,
     required this.tasks,
     required this.products,
+    this.plannedRoute,
   });
 
   /// Versión real para el vendedor [user].
@@ -48,6 +51,12 @@ class FieldServices {
         load: () => visitStore.value(_productsKey),
         save: (json) => visitStore.setValue(_productsKey, json),
       ),
+      // Paso 10: ruta del día que arma el administrador en el panel.
+      plannedRoute: FirestorePlannedRouteSource(
+        sellerId: user.id,
+        loadValue: visitStore.value,
+        saveValue: visitStore.setValue,
+      ),
     );
   }
 
@@ -59,6 +68,9 @@ class FieldServices {
   final PhotoCapture camera;
   final TasksRepository tasks;
   final ProductCatalog products;
+
+  /// Paso 10: ruta planificada (null = no se muestra).
+  final PlannedRouteSource? plannedRoute;
 }
 
 typedef FieldServicesFactory = FieldServices Function(AppUser user);
