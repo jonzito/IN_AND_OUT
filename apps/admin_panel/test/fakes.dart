@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:admin_panel/modules/admin_services.dart';
 import 'package:admin_panel/modules/auth/admin_auth.dart';
+import 'package:admin_panel/modules/live_map/live_repository.dart';
 import 'package:admin_panel/modules/orders_admin/orders_admin_repository.dart';
 import 'package:admin_panel/modules/places_admin/places_admin_repository.dart';
 import 'package:admin_panel/modules/planned_routes/planned_routes_repository.dart';
@@ -277,6 +278,30 @@ class FakePlanned implements PlannedRoutesRepository {
     routes.remove(PlannedRoute.idFor(sellerId, day));
     _ctrl.add(null);
   }
+
+  final templates = <String, RouteTemplate>{};
+  final _tctrl = StreamController<List<RouteTemplate>>.broadcast();
+
+  List<RouteTemplate> get _sorted =>
+      templates.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+
+  @override
+  Stream<List<RouteTemplate>> watchTemplates() async* {
+    yield _sorted;
+    yield* _tctrl.stream;
+  }
+
+  @override
+  Future<void> saveTemplate(RouteTemplate t, {required String adminId}) async {
+    templates[t.id] = t;
+    _tctrl.add(_sorted);
+  }
+
+  @override
+  Future<void> deleteTemplate(String id) async {
+    templates.remove(id);
+    _tctrl.add(_sorted);
+  }
 }
 
 class FakeStats implements StatsSource {
@@ -314,6 +339,7 @@ AdminServices fakeServices({
   FakeRoutes? routes,
   FakePlanned? planned,
   FakeStats? stats,
+  FakeLive? live,
 }) {
   final v = visits ?? FakeVisits();
   return AdminServices(
@@ -326,8 +352,19 @@ AdminServices fakeServices({
     routes: routes ?? FakeRoutes(),
     plannedRoutes: planned ?? FakePlanned(),
     stats: stats ?? FakeStats(),
+    live: live ?? FakeLive(),
     // Sin mapa de fondo en las pruebas (no se descarga nada).
   );
+}
+
+class FakeLive implements LiveRepository {
+  FakeLive([this.snapshot = const LiveSnapshot()]);
+
+  LiveSnapshot snapshot;
+
+  @override
+  Stream<LiveSnapshot> watch({Duration window = const Duration(hours: 3)}) =>
+      Stream.value(snapshot);
 }
 
 /// PNG de 1x1 para las fotos falsas.

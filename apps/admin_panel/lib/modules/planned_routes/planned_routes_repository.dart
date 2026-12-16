@@ -14,4 +14,13 @@ abstract interface class PlannedRoutesRepository {
   Future<void> save(PlannedRoute route, {required String adminId});
 
   Future<void> delete(String sellerId, DateTime day);
+
+  /// Paso 10b: todas las rutas guardadas con nombre (de todos los
+  /// vendedores). Se actualiza sola.
+  Stream<List<RouteTemplate>> watchTemplates();
+
+  /// Crea o reemplaza una ruta guardada.
+  Future<void> saveTemplate(RouteTemplate t, {required String adminId});
+
+  Future<void> deleteTemplate(String id);
 }

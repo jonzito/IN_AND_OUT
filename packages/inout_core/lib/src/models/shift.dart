@@ -24,6 +24,7 @@ class Shift {
     this.endReason,
     this.startBattery,
     this.endBattery,
+    this.meters,
   });
 
   factory Shift.start({
@@ -59,12 +60,17 @@ class Shift {
   final int? startBattery;
   final int? endBattery;
 
+  /// Paso 10b: metros recorridos en la jornada (los calcula el celular al
+  /// cerrarla con la misma regla del mapa). Null si no hubo puntos.
+  final int? meters;
+
   bool get isActive => endedAt == null;
 
   Shift end({
     required DateTime now,
     required ShiftEndReason reason,
     int? battery,
+    double? meters,
   }) => Shift(
     id: id,
     sellerId: sellerId,
@@ -74,6 +80,7 @@ class Shift {
     endReason: reason,
     startBattery: startBattery,
     endBattery: battery,
+    meters: meters?.round(),
   );
 
   /// Lo que se guarda en Firestore. Siempre lleva `sellerId` (lo exigen las
@@ -87,6 +94,7 @@ class Shift {
     if (endReason != null) 'endReason': endReason!.name,
     if (startBattery != null) 'startBattery': startBattery,
     if (endBattery != null) 'endBattery': endBattery,
+    'meters': ?meters,
   };
 
   factory Shift.fromMap(String id, Map<String, Object?> map) => Shift(
@@ -100,6 +108,7 @@ class Shift {
     endReason: ShiftEndReason.fromId(map['endReason'] as String?),
     startBattery: (map['startBattery'] as num?)?.toInt(),
     endBattery: (map['endBattery'] as num?)?.toInt(),
+    meters: (map['meters'] as num?)?.toInt(),
   );
 }
 

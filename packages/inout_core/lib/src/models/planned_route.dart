@@ -51,6 +51,8 @@ class PlannedRoute {
     this.note,
     this.updatedBy,
     this.updatedAt,
+    this.templateId,
+    this.templateName,
   });
 
   final String sellerId;
@@ -63,6 +65,13 @@ class PlannedRoute {
   final String? note;
   final String? updatedBy;
   final DateTime? updatedAt;
+
+  /// Paso 10b: salió de una ruta guardada (no se guardó para ese día).
+  final String? templateId;
+  final String? templateName;
+
+  /// Ruta propia del día (no viene de una ruta guardada).
+  bool get isExplicit => templateId == null;
 
   String get id => idFor(sellerId, day);
   String get dateKey => dayKey(day);
@@ -98,6 +107,8 @@ class PlannedRoute {
       'note': n == null || n.isEmpty ? null : n,
       'updatedBy': adminId,
       'updatedAt': at.toUtc().toIso8601String(),
+      // Si se armó a partir de una ruta guardada, queda anotado de cuál.
+      'fromTemplate': ?templateName,
     };
   }
 

@@ -12,3 +12,7 @@ El cálculo (`computeStats`) es Dart puro con pruebas; los datos llegan por
 el contrato `StatsSource` (hoy Firestore, mañana el servidor de la empresa).
 Cada documento leído cuenta para las 50 000 lecturas diarias del plan
 gratis: por eso 30 días pide confirmación.
+
+Paso 10b: columna **Km** (la suma de los metros que el celular anota al
+cerrar cada jornada, en línea recta entre puntos GPS buenos). El % de ruta
+también cuenta las rutas guardadas programadas.

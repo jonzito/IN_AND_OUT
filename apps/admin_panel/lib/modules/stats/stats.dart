@@ -40,6 +40,12 @@ class SellerStats {
   int plannedStops = 0;
   int plannedVisited = 0;
 
+  /// Paso 10b: metros de las jornadas cerradas (los calcula el celular).
+  int meters = 0;
+  int shiftsWithKm = 0;
+
+  double get km => meters / 1000;
+
   /// Promedio de tiempo por visita terminada.
   Duration? get avgVisit => closedVisits == 0
       ? null
@@ -84,7 +90,16 @@ class StatsReport {
 
 /// Calcula las estadísticas. No cuenta las visitas "solo pasó por ahí".
 /// Una jornada abierta cuenta hasta [now] (o hasta su cierre automático).
-StatsReport computeStats(StatsInput input, {DateTime? now}) {
+///
+/// Paso 10b: con [templates] y el período [from]-[to] (días), los días sin
+/// ruta propia usan la ruta guardada programada para ese día.
+StatsReport computeStats(
+  StatsInput input, {
+  DateTime? now,
+  List<RouteTemplate> templates = const [],
+  DateTime? from,
+  DateTime? to,
+}) {
   final t = now ?? DateTime.now();
   final by = <String, SellerStats>{};
   SellerStats s(String id) => by[id] ??= SellerStats(id);
@@ -94,6 +109,11 @@ StatsReport computeStats(StatsInput input, {DateTime? now}) {
     var end = sh.endedAt ?? (t.isBefore(sh.autoCloseAt) ? t : sh.autoCloseAt);
     if (end.isBefore(sh.startedAt)) end = sh.startedAt;
     x.worked += end.difference(sh.startedAt);
+    if (sh.meters case final m?) {
+      x
+        ..meters += m
+        ..shiftsWithKm += 1;
+    }
   }
 
   final places = <String, PlaceStats>{};
@@ -133,7 +153,23 @@ StatsReport computeStats(StatsInput input, {DateTime? now}) {
       ..units += o.order.units;
   }
 
-  for (final r in input.planned) {
+  final planned = {for (final r in input.planned) r.id: r};
+  if (templates.isNotEmpty && from != null && to != null) {
+    final sellers = {for (final tp in templates) tp.sellerId};
+    for (
+      var d = DateTime(from.year, from.month, from.day);
+      d.isBefore(to);
+      d = DateTime(d.year, d.month, d.day + 1)
+    ) {
+      for (final sid in sellers) {
+        final id = PlannedRoute.idFor(sid, d);
+        if (planned.containsKey(id)) continue;
+        final on = templatesOn(templates, sid, d);
+        if (on.isNotEmpty) planned[id] = on.first.forDay(d);
+      }
+    }
+  }
+  for (final r in planned.values) {
     final c = checkPlannedRoute(r, visitsBySellerDay[r.id] ?? const []);
     s(r.sellerId)
       ..plannedStops += c.total

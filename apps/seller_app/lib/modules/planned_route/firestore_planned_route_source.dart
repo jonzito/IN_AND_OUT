@@ -30,21 +30,53 @@ class FirestorePlannedRouteSource implements PlannedRouteSource {
 
   String get _key => 'plannedVisited_${PlannedRoute.dayKey(_clock())}';
 
+  /// Paso 10b: primero la ruta guardada para hoy; si no hay, las rutas
+  /// guardadas con nombre del vendedor y la que esté programada para hoy.
   @override
   Future<PlannedRoute?> today() async {
+    final now = _clock();
     final ref = _db
         .collection(Collections.plannedRoutes)
-        .doc(PlannedRoute.idFor(sellerId, _clock()));
-    DocumentSnapshot<Map<String, dynamic>> snap;
+        .doc(PlannedRoute.idFor(sellerId, now));
+    final dayRoute = _parseDay(await _get(ref.get, ref.get));
+    if (dayRoute != null) return dayRoute;
+    final q = _db
+        .collection(Collections.routeTemplates)
+        .where('sellerId', isEqualTo: sellerId);
+    final snap = await _get(q.get, q.get);
+    final templates = [
+      for (final d in snap.docs)
+        ?_try(() => RouteTemplate.fromMap(d.id, d.data())),
+    ];
+    return resolveDayRoute(
+      dayRoute: null,
+      templates: templates,
+      sellerId: sellerId,
+      day: now,
+    );
+  }
+
+  /// Con señal pregunta al servidor; sin señal (o si tarda) usa la copia
+  /// que Firestore guarda en el celular.
+  static Future<T> _get<T>(
+    Future<T> Function([GetOptions?]) server,
+    Future<T> Function([GetOptions?]) cache,
+  ) async {
     try {
-      snap = await ref.get().timeout(const Duration(seconds: 10));
+      return await server().timeout(const Duration(seconds: 10));
     } catch (_) {
-      snap = await ref.get(const GetOptions(source: Source.cache));
+      return cache(const GetOptions(source: Source.cache));
     }
-    final m = snap.data();
-    if (m == null) return null;
+  }
+
+  static PlannedRoute? _parseDay(DocumentSnapshot<Map<String, dynamic>> s) {
+    final m = s.data();
+    return m == null ? null : _try(() => PlannedRoute.fromMap(m));
+  }
+
+  static T? _try<T>(T Function() f) {
     try {
-      return PlannedRoute.fromMap(m);
+      return f();
     } catch (_) {
       return null;
     }

@@ -39,6 +39,7 @@ class MapPin extends StatelessWidget {
     this.icon,
     this.tooltip,
     this.onTap,
+    this.badge = 0,
   });
 
   final Color color;
@@ -46,6 +47,9 @@ class MapPin extends StatelessWidget {
   final IconData? icon;
   final String? tooltip;
   final VoidCallback? onTap;
+
+  /// Número de locales pegados en ese punto (se muestra si es más de 1).
+  final int badge;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +72,9 @@ class MapPin extends StatelessWidget {
             )
           : Icon(icon ?? Icons.place, color: Colors.white, size: 16),
     );
+    if (badge > 1) {
+      pin = Badge.count(count: badge, child: pin);
+    }
     if (onTap != null) {
       pin = MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -76,4 +83,20 @@ class MapPin extends StatelessWidget {
     }
     return tooltip == null ? pin : Tooltip(message: tooltip!, child: pin);
   }
+}
+
+/// Locales a menos de [meters] de [p] (incluido él mismo), del más cercano
+/// al más lejano. Sirve para no tocar uno equivocado cuando están pegados.
+List<Place> placesNear(Place p, List<Place> all, {double meters = 25}) {
+  final near = [
+    for (final o in all)
+      if (distanceMeters(o.position, p.position) <= meters) o,
+  ];
+  near.sort(
+    (a, b) => distanceMeters(
+      a.position,
+      p.position,
+    ).compareTo(distanceMeters(b.position, p.position)),
+  );
+  return near;
 }

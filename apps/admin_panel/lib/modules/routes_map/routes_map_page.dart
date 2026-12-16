@@ -124,9 +124,13 @@ class _RoutesMapPageState extends State<RoutesMapPage> {
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 1100;
     final route = _route;
-    final compliance = _planned == null
+    // Paso 10b: la ruta del día o, si no hay, la guardada programada.
+    final planned = _seller == null
         ? null
-        : checkPlannedRoute(_planned!, [
+        : widget.data.routeFor(_seller!, _day, _planned);
+    final compliance = planned == null
+        ? null
+        : checkPlannedRoute(planned, [
             for (final v in _visits) (v.visit.placeId, v.start),
           ]);
     final side = _SidePanel(
@@ -134,7 +138,8 @@ class _RoutesMapPageState extends State<RoutesMapPage> {
       visits: _visits,
       compliance: compliance,
       data: widget.data,
-      note: _planned?.note,
+      note: planned?.note,
+      templateName: planned?.templateName,
     );
     final map = _seller == null
         ? const Center(child: Text('No hay vendedores activos.'))
@@ -219,6 +224,51 @@ class _RouteMap extends StatelessWidget {
 
   ll.LatLng _p(TrackPoint p) => ll.LatLng(p.lat!, p.lng!);
 
+  /// Visitas en locales pegados (a menos de 25 m).
+  List<AdminVisit> _near(AdminVisit v) => [
+    for (final o in visits)
+      if (distanceMeters(o.visit.placePosition, v.visit.placePosition) <= 25) o,
+  ];
+
+  void _showNear(BuildContext context, AdminVisit v) => unawaited(
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Visitas en este punto'),
+        content: SizedBox(
+          width: 400,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final o in _near(v))
+                ListTile(
+                  leading: Icon(
+                    o.flagged ? Icons.flag : Icons.storefront,
+                    color: o.flagged ? Colors.red.shade700 : null,
+                  ),
+                  title: Text(o.visit.placeName),
+                  subtitle: Text(
+                    '${formatHour(o.start)}–'
+                    '${o.end == null ? 'en curso' : formatHour(o.end!)}'
+                    '${o.flagged ? ' · ${o.flagLabels.join(', ')}' : ''}',
+                  ),
+                  trailing: Text(
+                    o.timeInPlace == null ? '' : formatDuration(o.timeInPlace!),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -280,10 +330,12 @@ class _RouteMap extends StatelessWidget {
             for (final s in stops)
               Marker(
                 point: toLl(s.stop.position),
-                width: 28,
-                height: 28,
+                width: 30,
+                height: 30,
                 child: MapPin(
-                  color: s.visited ? Colors.green.shade700 : Colors.grey,
+                  color: s.visited
+                      ? Colors.green.shade700
+                      : Colors.blueGrey.shade700,
                   label: '${s.position}',
                   tooltip:
                       '${s.position}. ${s.stop.name} · '
@@ -293,12 +345,14 @@ class _RouteMap extends StatelessWidget {
             for (final v in visits)
               Marker(
                 point: toLl(v.visit.placePosition),
-                width: 22,
-                height: 22,
+                width: 30,
+                height: 30,
                 alignment: Alignment.topRight,
                 child: MapPin(
-                  color: v.flagged ? scheme.error : scheme.secondary,
+                  color: v.flagged ? Colors.red.shade700 : Colors.blue.shade700,
                   icon: Icons.storefront,
+                  badge: _near(v).length,
+                  onTap: () => _showNear(context, v),
                   tooltip:
                       '${v.visit.placeName} · ${formatHour(v.start)}'
                       '${v.timeInPlace == null ? ' (en curso)' : ' · ${formatDuration(v.timeInPlace!)}'}',
@@ -345,6 +399,7 @@ class _SidePanel extends StatelessWidget {
     required this.compliance,
     required this.data,
     this.note,
+    this.templateName,
   });
 
   final DayRoute? route;
@@ -352,6 +407,7 @@ class _SidePanel extends StatelessWidget {
   final RouteCompliance? compliance;
   final AdminData data;
   final String? note;
+  final String? templateName;
 
   @override
   Widget build(BuildContext context) {
@@ -416,6 +472,8 @@ class _SidePanel extends StatelessWidget {
             '${c.visited} de ${c.total} locales (${c.percent} %)'
             '${c.outOfOrder > 0 ? ' · ${c.outOfOrder} fuera de orden' : ''}',
           ),
+          if (templateName case final t?)
+            Text('Ruta guardada: $t', style: text.bodySmall),
           if (note case final n?) Text('Indicación: $n', style: text.bodySmall),
           for (final s in c.stops)
             ListTile(

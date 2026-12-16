@@ -6,6 +6,8 @@ import 'package:geolocator/geolocator.dart';
 import 'package:inout_core/inout_core.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../route_map/route_map_module.dart';
+import '../route_map/sqlite_route_store.dart';
 import '../sync/file_outbox_inbox.dart';
 import '../sync/sync_module.dart';
 import '../tracking/tracking_task.dart';
@@ -222,10 +224,15 @@ class ForegroundShiftService implements ShiftService {
   /// Cierra la jornada sin el servicio (servicio detenido o sin respuesta).
   Future<int> _endLocally(Shift shift, ShiftEndReason reason) async {
     final sync = await _sync();
+    RouteStore? route;
+    try {
+      route = await SqliteRouteStore.open();
+    } catch (_) {}
     final ended = shift.end(
       now: DateTime.now(),
       reason: reason,
       battery: await _batteryLevel(),
+      meters: await shiftMeters(route, shift.id),
     );
     await sync.enqueueDoc(
       collection: Collections.shifts,

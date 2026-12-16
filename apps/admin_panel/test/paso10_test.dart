@@ -465,7 +465,7 @@ void main() {
       );
       expect(
         tsv.split('\n')[1],
-        startsWith('Hoy\tVendedor Uno\t0\t0\t1\t0\t30'),
+        startsWith('Hoy\tVendedor Uno\t0\t0\t\t1\t0\t30'),
       );
     });
   });

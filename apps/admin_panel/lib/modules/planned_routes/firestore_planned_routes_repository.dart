@@ -45,4 +45,32 @@ class FirestorePlannedRoutesRepository implements PlannedRoutesRepository {
   @override
   Future<void> delete(String sellerId, DateTime day) =>
       _col.doc(PlannedRoute.idFor(sellerId, day)).delete();
+
+  CollectionReference<Map<String, dynamic>> get _templates =>
+      _db.collection(Collections.routeTemplates);
+
+  @override
+  Stream<List<RouteTemplate>> watchTemplates() => _templates
+      .limit(1000)
+      .snapshots()
+      .map(
+        (snap) => [
+          for (final d in snap.docs) ?_template(d.id, d.data()),
+        ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
+      );
+
+  static RouteTemplate? _template(String id, Map<String, dynamic> m) {
+    try {
+      return RouteTemplate.fromMap(id, m);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> saveTemplate(RouteTemplate t, {required String adminId}) =>
+      _templates.doc(t.id).set(t.toMap(adminId: adminId, at: DateTime.now()));
+
+  @override
+  Future<void> deleteTemplate(String id) => _templates.doc(id).delete();
 }

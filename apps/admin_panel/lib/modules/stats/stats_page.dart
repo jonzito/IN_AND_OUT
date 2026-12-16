@@ -66,7 +66,15 @@ class _StatsPageState extends State<StatsPage> {
     try {
       final input = await widget.services.stats.load(from, to);
       if (!mounted) return;
-      setState(() => _report = computeStats(input, now: widget.today));
+      setState(
+        () => _report = computeStats(
+          input,
+          now: widget.today,
+          templates: widget.data.templates,
+          from: from,
+          to: to,
+        ),
+      );
     } catch (e) {
       if (mounted) setState(() => _error = 'No se pudo calcular: $e');
     } finally {
@@ -179,6 +187,7 @@ class _StatsPageState extends State<StatsPage> {
                   DataColumn(label: Text('Vendedor')),
                   DataColumn(label: Text('Jornadas'), numeric: true),
                   DataColumn(label: Text('Horas trabajadas')),
+                  DataColumn(label: Text('Km'), numeric: true),
                   DataColumn(label: Text('Visitas'), numeric: true),
                   DataColumn(label: Text('Marcadas'), numeric: true),
                   DataColumn(label: Text('Tiempo en locales')),
@@ -194,6 +203,18 @@ class _StatsPageState extends State<StatsPage> {
                         DataCell(Text(_name(s.sellerId))),
                         DataCell(Text('${s.shifts}')),
                         DataCell(Text(dur(s.worked))),
+                        DataCell(
+                          Tooltip(
+                            message:
+                                'De ${s.shiftsWithKm} jornada(s) cerrada(s); '
+                                'aproximado (línea recta entre puntos GPS)',
+                            child: Text(
+                              s.shiftsWithKm == 0
+                                  ? '—'
+                                  : s.km.toStringAsFixed(1),
+                            ),
+                          ),
+                        ),
                         DataCell(Text('${s.visits}')),
                         DataCell(Text('${s.flaggedVisits}')),
                         DataCell(Text(dur(s.inPlaces))),
@@ -287,6 +308,7 @@ String statsToTsv(StatsReport r, String Function(String) name, String period) {
       'Vendedor',
       'Jornadas',
       'Minutos trabajados',
+      'Km',
       'Visitas',
       'Marcadas',
       'Minutos en locales',
@@ -304,6 +326,7 @@ String statsToTsv(StatsReport r, String Function(String) name, String period) {
         clean(name(s.sellerId)),
         '${s.shifts}',
         '${s.worked.inMinutes}',
+        s.shiftsWithKm == 0 ? '' : s.km.toStringAsFixed(1),
         '${s.visits}',
         '${s.flaggedVisits}',
         '${s.inPlaces.inMinutes}',

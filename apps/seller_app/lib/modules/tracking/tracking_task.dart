@@ -187,6 +187,7 @@ class TrackingTaskHandler extends TaskHandler {
       now: DateTime.now(),
       reason: reason,
       battery: await _batteryLevel(),
+      meters: await shiftMeters(_route, shift.id),
     );
     await sync.enqueueDoc(
       collection: Collections.shifts,
@@ -305,5 +306,17 @@ class TrackingTaskHandler extends TaskHandler {
     } catch (_) {
       return null;
     }
+  }
+}
+
+/// Paso 10b: metros recorridos en la jornada, con la misma regla del mapa
+/// (sin pulsos, saltos ni puntos imprecisos). Null si no se puede calcular.
+Future<double?> shiftMeters(RouteStore? store, String shiftId) async {
+  if (store == null) return null;
+  try {
+    final route = DayRoute.fromPoints(await store.points(shiftId));
+    return route.isEmpty ? null : route.distanceMeters;
+  } catch (_) {
+    return null;
   }
 }

@@ -16,6 +16,9 @@ abstract final class Collections {
   /// Paso 10: ruta planificada por el administrador
   /// (id = `<vendedor>_<AAAA-MM-DD>`).
   static const plannedRoutes = 'plannedRoutes';
+
+  /// Paso 10b: rutas guardadas con nombre y programación.
+  static const routeTemplates = 'routeTemplates';
   static const forms = 'forms';
 }
 

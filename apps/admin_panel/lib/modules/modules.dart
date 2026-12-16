@@ -31,12 +31,19 @@ const adminModules = <(String, String)>[
   (
     'planned_routes',
     'Paso 10: el administrador arma la ruta del día (locales en orden); '
-        'el vendedor la ve en "Ruta de hoy". (Hecho)',
+        'el vendedor la ve en "Ruta de hoy". Paso 10b: rutas guardadas con '
+        'nombre, programadas por día y en rotación, y "Ordenar '
+        'automáticamente". (Hecho)',
   ),
   (
     'stats',
     'Paso 10: estadísticas por vendedor y por local (hoy, ayer, 7 y 30 '
         'días) con copia para Excel. (Hecho)',
+  ),
+  (
+    'live_map',
+    'Paso 10b: "Ahora": última posición de cada vendedor, quién tiene la '
+        'jornada abierta, hace cuánto se le vio y su batería. (Hecho)',
   ),
   ('forms_builder', 'Crear formularios nuevos (fase 2).'),
 ];

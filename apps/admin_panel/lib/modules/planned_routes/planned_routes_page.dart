@@ -1,18 +1,20 @@
 import 'dart:async';
 
-import 'package:flutter_map/flutter_map.dart';
 import 'package:inout_core/inout_core.dart';
-import 'package:latlong2/latlong.dart' as ll;
 import 'package:material_ui/material_ui.dart';
 
 import '../admin_services.dart';
 import '../common/day_bar.dart';
-import '../common/map_tiles.dart';
 import '../home_page.dart';
+import 'route_templates_view.dart';
+import 'stops_editor.dart';
 
 /// Paso 10: el administrador arma la ruta del día de cada vendedor (lista
 /// de locales en orden). El vendedor la ve en su celular ("Ruta de hoy") y
 /// el mapa de rutas muestra cuánto cumplió.
+///
+/// Paso 10b: dos modos. "Por día" (la ruta de un día concreto) y "Rutas
+/// guardadas" (con nombre, programadas por día de la semana y en rotación).
 class PlannedRoutesPage extends StatefulWidget {
   const PlannedRoutesPage({
     super.key,
@@ -30,9 +32,73 @@ class PlannedRoutesPage extends StatefulWidget {
 }
 
 class _PlannedRoutesPageState extends State<PlannedRoutesPage> {
+  int _mode = 0;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(
+                value: 0,
+                icon: Icon(Icons.today),
+                label: Text('Ruta de un día'),
+              ),
+              ButtonSegment(
+                value: 1,
+                icon: Icon(Icons.bookmarks_outlined),
+                label: Text('Rutas guardadas'),
+              ),
+            ],
+            selected: {_mode},
+            onSelectionChanged: (v) => setState(() => _mode = v.first),
+          ),
+        ),
+      ),
+      Expanded(
+        child: _mode == 0
+            ? DayPlanner(
+                services: widget.services,
+                data: widget.data,
+                today: widget.today,
+              )
+            : RouteTemplatesView(services: widget.services, data: widget.data),
+      ),
+    ],
+  );
+}
+
+/// Ruta de un vendedor en un día concreto.
+class DayPlanner extends StatefulWidget {
+  const DayPlanner({
+    super.key,
+    required this.services,
+    required this.data,
+    this.today,
+  });
+
+  final AdminServices services;
+  final AdminData data;
+  final DateTime? today;
+
+  @override
+  State<DayPlanner> createState() => _DayPlannerState();
+}
+
+class _DayPlannerState extends State<DayPlanner> {
   late DateTime _day;
   String? _seller;
   PlannedRoute? _saved;
+
+  /// Paso 10b: ruta guardada programada para este día (si no hay una
+  /// propia del día).
+  RouteTemplate? _template;
+  int _templateCount = 0;
   bool _loaded = false;
   var _stops = <PlannedStop>[];
   final _note = TextEditingController();
@@ -72,12 +138,18 @@ class _PlannedRoutesPageState extends State<PlannedRoutesPage> {
     });
     if (seller == null) return;
     _sub = widget.services.plannedRoutes.watch(seller, _day).listen((r) {
+      final programmed = templatesOn(widget.data.templates, seller, _day);
       setState(() {
         _saved = r;
         _loaded = true;
+        _template = r == null && programmed.isNotEmpty
+            ? programmed.first
+            : null;
+        _templateCount = programmed.length;
         if (!_dirty) {
-          _stops = [...?r?.stops];
-          _note.text = r?.note ?? '';
+          final shown = r ?? _template?.forDay(_day);
+          _stops = [...?shown?.stops];
+          _note.text = shown?.note ?? '';
         }
       });
     }, onError: (Object e) => _toast('No se pudo leer la ruta: $e'));
@@ -133,7 +205,22 @@ class _PlannedRoutesPageState extends State<PlannedRoutesPage> {
     day: _day,
     stops: _stops,
     note: _note.text,
+    templateName: _template?.name,
   );
+
+  /// Carga los locales de una ruta guardada (para ajustarla solo este día).
+  void _useTemplate(RouteTemplate t) => _change(() {
+    _stops = [
+      for (final s in t.stops)
+        if (widget.data.place(s.placeId) != null) s,
+    ];
+    _note.text = t.note ?? '';
+  });
+
+  List<RouteTemplate> get _sellerTemplates => [
+    for (final t in widget.data.templates)
+      if (t.sellerId == _seller) t,
+  ];
 
   Future<void> _save() async {
     final route = _draft;
@@ -205,7 +292,7 @@ class _PlannedRoutesPageState extends State<PlannedRoutesPage> {
         ? const Center(child: Text('No hay vendedores activos.'))
         : !_loaded
         ? const Center(child: CircularProgressIndicator())
-        : _Editor(
+        : StopsEditor(
             stops: _stops,
             note: _note,
             places: widget.data.places,
@@ -216,8 +303,24 @@ class _PlannedRoutesPageState extends State<PlannedRoutesPage> {
             onReorder: (from, to) =>
                 _change(() => _stops.insert(to, _stops.removeAt(from))),
             onRemove: (i) => _change(() => _stops.removeAt(i)),
+            onAutoOrder: () => _change(() => _stops = shortestOrder(_stops)),
+            top: [
+              if (_saved == null && _template != null)
+                _Banner(
+                  'Este día usa la ruta guardada "${_template!.name}" '
+                  '(${_template!.scheduleLabel}). Si la cambias aquí y '
+                  'guardas, queda una ruta solo para este día.'
+                  '${_templateCount > 1 ? ' Ojo: hay $_templateCount rutas guardadas programadas para este día; se usa la primera.' : ''}',
+                ),
+              if (_saved?.isExplicit == true &&
+                  templatesOn(widget.data.templates, _seller!, _day).isNotEmpty)
+                const _Banner(
+                  'Este día tiene su propia ruta: reemplaza a la ruta '
+                  'guardada programada. Bórrala para volver a la programada.',
+                ),
+            ],
           );
-    final map = _PlanMap(
+    final map = PlanMap(
       key: ValueKey('$_seller-$_day'),
       places: widget.data.places,
       stops: _stops,
@@ -228,7 +331,7 @@ class _PlannedRoutesPageState extends State<PlannedRoutesPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DayBar(
-          title: 'Planificar ruta',
+          title: 'Ruta del día',
           day: _day,
           onDay: (d) async {
             if (!await _confirmDiscard()) return;
@@ -256,11 +359,31 @@ class _PlannedRoutesPageState extends State<PlannedRoutesPage> {
               icon: const Icon(Icons.copy_all),
               label: const Text('Copiar de otro día'),
             ),
+            if (_sellerTemplates.isNotEmpty)
+              PopupMenuButton<RouteTemplate>(
+                tooltip: 'Usar una ruta guardada',
+                onSelected: _useTemplate,
+                itemBuilder: (_) => [
+                  for (final t in _sellerTemplates)
+                    PopupMenuItem(value: t, child: Text(t.name)),
+                ],
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.bookmarks_outlined, size: 18),
+                      SizedBox(width: 6),
+                      Text('Usar ruta guardada'),
+                    ],
+                  ),
+                ),
+              ),
             if (_saved != null)
               TextButton.icon(
                 onPressed: () => unawaited(_delete()),
                 icon: const Icon(Icons.delete_outline),
-                label: const Text('Borrar ruta'),
+                label: const Text('Borrar ruta de este día'),
               ),
           ],
         ),
@@ -288,178 +411,15 @@ class _PlannedRoutesPageState extends State<PlannedRoutesPage> {
   }
 }
 
-class _Editor extends StatelessWidget {
-  const _Editor({
-    required this.stops,
-    required this.note,
-    required this.places,
-    required this.query,
-    required this.onQuery,
-    required this.onToggle,
-    required this.onNoteChanged,
-    required this.onReorder,
-    required this.onRemove,
-  });
+class _Banner extends StatelessWidget {
+  const _Banner(this.text);
 
-  final List<PlannedStop> stops;
-  final TextEditingController note;
-  final List<Place> places;
-  final String query;
-  final ValueChanged<String> onQuery;
-  final ValueChanged<Place> onToggle;
-  final VoidCallback onNoteChanged;
-  final void Function(int from, int to) onReorder;
-  final ValueChanged<int> onRemove;
+  final String text;
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final inRoute = {for (final s in stops) s.placeId};
-    final found = query.trim().isEmpty
-        ? const <Place>[]
-        : [
-            for (final p in places)
-              if (p.matches(query) && !inRoute.contains(p.id)) p,
-          ].take(8).toList();
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            controller: note,
-            maxLength: 300,
-            decoration: const InputDecoration(
-              labelText: 'Indicación para el vendedor (opcional)',
-              isDense: true,
-            ),
-            onChanged: (_) => onNoteChanged(),
-          ),
-          TextField(
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.add_business_outlined),
-              hintText: 'Agregar local: nombre o RUC',
-              isDense: true,
-            ),
-            onChanged: onQuery,
-          ),
-          for (final p in found)
-            ListTile(
-              dense: true,
-              title: Text(p.name),
-              subtitle: Text(p.ruc),
-              trailing: const Icon(Icons.add),
-              onTap: () => onToggle(p),
-            ),
-          const SizedBox(height: 12),
-          Text(
-            stops.isEmpty
-                ? 'Sin locales. Búscalos arriba o tócalos en el mapa.'
-                : '${stops.length} locales, en orden (arrastra para cambiarlo)',
-            style: text.bodySmall,
-          ),
-          Expanded(
-            child: ReorderableListView.builder(
-              buildDefaultDragHandles: false,
-              itemCount: stops.length,
-              onReorderItem: onReorder,
-              itemBuilder: (context, i) => ListTile(
-                key: ValueKey(stops[i].placeId),
-                dense: true,
-                leading: CircleAvatar(radius: 14, child: Text('${i + 1}')),
-                title: Text(stops[i].name),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: 'Quitar',
-                      icon: const Icon(Icons.close),
-                      onPressed: () => onRemove(i),
-                    ),
-                    ReorderableDragStartListener(
-                      index: i,
-                      child: const Icon(Icons.drag_handle),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PlanMap extends StatelessWidget {
-  const _PlanMap({
-    super.key,
-    required this.places,
-    required this.stops,
-    required this.onToggle,
-    required this.tiles,
-  });
-
-  final List<Place> places;
-  final List<PlannedStop> stops;
-  final ValueChanged<Place> onToggle;
-  final MapTiles? tiles;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final order = {
-      for (var i = 0; i < stops.length; i++) stops[i].placeId: i + 1,
-    };
-    final coords = [for (final p in places) toLl(p.position)];
-    return FlutterMap(
-      options: MapOptions(
-        initialCenter: coords.isEmpty
-            ? const ll.LatLng(-2.17, -79.92)
-            : coords.first,
-        initialZoom: 14,
-        initialCameraFit: coords.length < 2
-            ? null
-            : CameraFit.coordinates(
-                coordinates: coords,
-                padding: const EdgeInsets.all(40),
-                maxZoom: 17,
-              ),
-      ),
-      children: [
-        ...?tiles?.layers().take(1),
-        if (stops.length > 1)
-          PolylineLayer(
-            polylines: [
-              Polyline(
-                points: [for (final s in stops) toLl(s.position)],
-                color: scheme.tertiary,
-                strokeWidth: 3,
-              ),
-            ],
-          ),
-        MarkerLayer(
-          markers: [
-            for (final p in places)
-              Marker(
-                point: toLl(p.position),
-                width: order.containsKey(p.id) ? 28 : 18,
-                height: order.containsKey(p.id) ? 28 : 18,
-                child: MapPin(
-                  color: order.containsKey(p.id)
-                      ? scheme.tertiary
-                      : Colors.grey,
-                  label: order[p.id]?.toString(),
-                  icon: Icons.circle,
-                  tooltip:
-                      '${p.name} · ${order.containsKey(p.id) ? 'tocar para quitar' : 'tocar para agregar'}',
-                  onTap: () => onToggle(p),
-                ),
-              ),
-          ],
-        ),
-        ...?tiles?.layers().skip(1),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Card(
+    color: Theme.of(context).colorScheme.secondaryContainer,
+    margin: const EdgeInsets.only(bottom: 12),
+    child: Padding(padding: const EdgeInsets.all(12), child: Text(text)),
+  );
 }

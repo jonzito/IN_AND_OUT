@@ -12,3 +12,8 @@ Paso 10: ruta del día que arma el administrador en el panel web
 - Contrato: `PlannedRouteSource` (`planned_route_module.dart`). Para leer la
   ruta de otro sistema basta otra clase que lo cumpla y cambiar una línea
   en `field_services.dart`.
+
+Paso 10b: si no hay ruta guardada para el día, el celular lee las **rutas
+guardadas con nombre** del vendedor (`routeTemplates`, una consulta) y usa
+la que esté programada para hoy (días de la semana y rotación). Una ruta
+guardada solo para el día manda sobre la programada.

@@ -4,6 +4,7 @@ import 'package:inout_core/inout_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'admin_services.dart';
+import 'live_map/live_map_page.dart';
 import 'orders_admin/orders_admin_page.dart';
 import 'places_admin/places_admin_page.dart';
 import 'planned_routes/planned_routes_page.dart';
@@ -22,12 +23,25 @@ class AdminData {
     required this.places,
     required this.tasks,
     required this.users,
+    this.templates = const [],
   });
 
   final AppUser admin;
   final List<Place> places;
   final List<AdminTask> tasks;
   final List<AppUser> users;
+
+  /// Paso 10b: rutas guardadas con nombre (todas).
+  final List<RouteTemplate> templates;
+
+  /// Ruta que vale para [sellerId] en [day] (la del día o la programada).
+  PlannedRoute? routeFor(String sellerId, DateTime day, PlannedRoute? own) =>
+      resolveDayRoute(
+        dayRoute: own,
+        templates: templates,
+        sellerId: sellerId,
+        day: day,
+      );
 
   /// Vendedores activos (a quienes se les puede asignar actividades).
   List<AppUser> get sellers => [
@@ -65,6 +79,7 @@ const adminDestinations = [
   (Icons.map_outlined, Icons.map, 'Mapa de rutas'),
   (Icons.alt_route_outlined, Icons.alt_route, 'Planificar'),
   (Icons.insights_outlined, Icons.insights, 'Estadísticas'),
+  (Icons.my_location_outlined, Icons.my_location, 'Ahora'),
   (Icons.group_outlined, Icons.group, 'Usuarios'),
 ];
 
@@ -83,6 +98,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
   List<Place>? _places;
   List<AdminTask>? _tasks;
   List<AppUser>? _users;
+  List<RouteTemplate> _templates = const [];
   String? _error;
   final _subs = <StreamSubscription<Object?>>[];
 
@@ -112,6 +128,13 @@ class _AdminHomePageState extends State<AdminHomePage> {
           (v) => setState(() => _users = v),
           onError: onError,
         ),
+      )
+      // Si fallan (reglas aún sin publicar) el panel sigue sin ellas.
+      ..add(
+        s.plannedRoutes.watchTemplates().listen(
+          (v) => setState(() => _templates = v),
+          onError: (_) {},
+        ),
       );
   }
 
@@ -133,6 +156,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
             places: places,
             tasks: tasks,
             users: users,
+            templates: _templates,
           );
     final wide = MediaQuery.sizeOf(context).width >= 720;
     final services = widget.services;
@@ -148,6 +172,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
             4 => RoutesMapPage(services: services, data: data),
             5 => PlannedRoutesPage(services: services, data: data),
             6 => StatsPage(services: services, data: data),
+            7 => LiveMapPage(services: services, data: data),
             _ => UsersAdminPage(services: services, data: data),
           };
     return Scaffold(
@@ -174,7 +199,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       body: wide
           ? Row(
               children: [
-                // 8 módulos: si la ventana es baja, el menú se desplaza.
+                // 9 módulos: si la ventana es baja, el menú se desplaza.
                 LayoutBuilder(
                   builder: (context, box) => SingleChildScrollView(
                     child: ConstrainedBox(
@@ -204,7 +229,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
               ],
             )
           : body,
-      // En pantallas angostas los 8 módulos van en un menú lateral.
+      // En pantallas angostas los módulos van en un menú lateral.
       drawer: wide
           ? null
           : NavigationDrawer(
