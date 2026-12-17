@@ -3,6 +3,7 @@ import 'package:inout_core/inout_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:seller_app/modules/shift/shift_module.dart';
 import 'package:seller_app/modules/shift/shift_panel.dart';
+import 'package:seller_app/theme.dart';
 
 import 'fakes.dart';
 
@@ -21,6 +22,7 @@ Future<FakeShiftService> _pump(
   setup?.call(service);
   await tester.pumpWidget(
     MaterialApp(
+      theme: appTheme(),
       home: Scaffold(
         body: SingleChildScrollView(child: ShiftPanel(service: service)),
       ),
@@ -31,6 +33,42 @@ Future<FakeShiftService> _pump(
 }
 
 void main() {
+  for (final requirement in ShiftRequirement.values) {
+    testWidgets(
+      'sin jornada y con ${requirement.short} pendiente no ofrece terminar',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(360, 740);
+        addTearDown(tester.view.reset);
+        final service = await _pump(tester, (s) => s.missing = [requirement]);
+        expect(find.text('Jornada no iniciada'), findsOne);
+        expect(find.text('Terminar jornada'), findsNothing);
+        await tester.tap(find.text(requirement.label));
+        await tester.pumpAndSettle();
+        expect(service.shift, isNull);
+        expect(find.text('Iniciar jornada'), findsOne);
+        expect(find.text('Terminar jornada'), findsNothing);
+      },
+    );
+  }
+
+  testWidgets('cancelar el cierre mantiene la jornada y descarta el diálogo', (
+    tester,
+  ) async {
+    final service = await _pump(tester);
+    await tester.tap(find.text('Iniciar jornada'));
+    await tester.pumpAndSettle();
+    final original = service.shift;
+    expect(original, isNotNull);
+    await tester.tap(find.text('Terminar jornada'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(service.shift, same(original));
+    expect(find.text('Terminar jornada'), findsOne);
+  });
+
   testWidgets('pide los permisos uno por uno y luego deja iniciar', (
     tester,
   ) async {

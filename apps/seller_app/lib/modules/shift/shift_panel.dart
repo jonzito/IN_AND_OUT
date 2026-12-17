@@ -82,6 +82,8 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
   });
 
   Future<void> _end() async {
+    final shift = _status?.shift;
+    if (shift == null || _busy) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -102,7 +104,7 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted || _status?.shift?.id != shift.id) return;
     await _run(() async {
       final pending = await widget.service.end();
       return pending == 0
@@ -204,7 +206,8 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
                 label: Text(_missing.first.label),
               ),
             ],
-            const Divider(height: 20),
+            if (shift != null || _missing.isEmpty || status.pending > 0)
+              const Divider(height: 20),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -214,8 +217,8 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
                     onPressed: _busy ? null : _start,
                     icon: const Icon(Icons.play_arrow),
                     label: const Text('Iniciar jornada'),
-                  )
-                else
+                  ),
+                if (shift != null)
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(double.infinity, 48),
