@@ -29,6 +29,8 @@ abstract interface class PlacesRepository {
   /// administrador la borró ([Place.hasPhoto] false) o si no hay señal.
   Future<Uint8List?> facadePhoto(Place place);
 
+  Future<Uint8List?> facadeById(String id);
+
   /// Panel admin: el administrador borró la foto de la fachada y el
   /// vendedor la vuelve a tomar. Se envía con la cola (cada 5 minutos).
   Future<Place> retakeFacade({

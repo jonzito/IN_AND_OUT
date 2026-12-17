@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../photos/photos_module.dart';
 import '../tasks/tasks_module.dart';
+import 'facade_photo_view.dart';
 import 'places_module.dart';
 import 'places_page.dart' show formatDistance;
 
@@ -110,6 +111,7 @@ class _NearbyPlacesPanelState extends State<NearbyPlacesPanel> {
         radiusMeters: AppConfig.homePlacesRadiusMeters,
       );
       _center = here;
+      _photos.clear();
       _near = found;
       _message = found.isEmpty
           ? 'No hay locales registrados a menos de '
@@ -260,31 +262,12 @@ class _PlaceCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final active = count > 0;
     final muted = scheme.onSurfaceVariant;
-    Widget thumb = SizedBox(
-      width: 76,
-      height: 76,
-      child: FutureBuilder<Uint8List?>(
-        future: photo,
-        builder: (context, snap) => snap.data == null
-            ? ColoredBox(
-                color: scheme.surfaceContainerHighest,
-                child: Icon(Icons.storefront, color: muted),
-              )
-            : Image.memory(snap.data!, fit: BoxFit.cover, cacheWidth: 160),
-      ),
+    final thumb = FacadePhotoView(
+      id: near.item.id,
+      name: near.item.name,
+      photo: photo,
+      size: 76,
     );
-    if (!active) {
-      // En gris: sin actividades programadas.
-      thumb = ColorFiltered(
-        colorFilter: const ColorFilter.matrix(<double>[
-          0.2126, 0.7152, 0.0722, 0, 0, //
-          0.2126, 0.7152, 0.0722, 0, 0, //
-          0.2126, 0.7152, 0.0722, 0, 0, //
-          0, 0, 0, 0.6, 0,
-        ]),
-        child: thumb,
-      );
-    }
     return Card(
       color: active ? null : scheme.surfaceContainerHighest,
       margin: const EdgeInsets.only(bottom: 8),

@@ -19,7 +19,9 @@ class ShiftPanel extends StatefulWidget {
 class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
   ShiftStatus? _status;
   List<ShiftRequirement> _missing = const [];
+  int _revision = 0;
   bool _busy = false;
+  bool _starting = false;
   String? _message;
   StreamSubscription<ShiftStatus>? _sub;
 
@@ -27,7 +29,11 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _sub = widget.service.watch().listen((s) => setState(() => _status = s));
+    _sub = widget.service.watch().listen((s) {
+      if (!mounted) return;
+      _revision++;
+      setState(() => _status = s);
+    });
     unawaited(_refresh());
   }
 
@@ -46,11 +52,12 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
 
   Future<void> _refresh() async {
     try {
+      final revision = ++_revision;
       final status = await widget.service.load();
       final missing = status.isActive
           ? const <ShiftRequirement>[]
           : await widget.service.missingRequirements();
-      if (!mounted) return;
+      if (!mounted || revision != _revision) return;
       setState(() {
         _status = status;
         _missing = missing;
@@ -60,9 +67,15 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _run(Future<String?> Function() action) async {
+  Future<void> _run(
+    Future<String?> Function() action, {
+    bool starting = false,
+  }) async {
+    if (_busy) return;
+    _revision++;
     setState(() {
       _busy = true;
+      _starting = starting;
       _message = null;
     });
     try {
@@ -71,15 +84,20 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted) setState(() => _message = 'Error: $e');
     } finally {
-      if (mounted) setState(() => _busy = false);
-      await _refresh();
+      if (mounted) await _refresh();
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _starting = false;
+        });
+      }
     }
   }
 
   Future<void> _start() => _run(() async {
     await widget.service.start();
     return 'Jornada iniciada. Puedes cerrar la app: el GPS sigue.';
-  });
+  }, starting: true);
 
   Future<void> _end() async {
     final shift = _status?.shift;
@@ -216,7 +234,9 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
                   FilledButton.icon(
                     onPressed: _busy ? null : _start,
                     icon: const Icon(Icons.play_arrow),
-                    label: const Text('Iniciar jornada'),
+                    label: Text(
+                      _starting ? 'Iniciando jornada…' : 'Iniciar jornada',
+                    ),
                   ),
                 if (shift != null)
                   FilledButton.icon(

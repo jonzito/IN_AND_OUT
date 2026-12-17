@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inout_core/inout_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,7 +34,77 @@ Future<FakeShiftService> _pump(
   return service;
 }
 
+class _SlowStart extends FakeShiftService {
+  _SlowStart() : super(_seller);
+  int starts = 0;
+  @override
+  Future<void> start() async {
+    starts++;
+    await Future<void>.delayed(const Duration(seconds: 2));
+    await super.start();
+  }
+}
+
+class _DelayedRefresh extends FakeShiftService {
+  _DelayedRefresh() : super(_seller);
+  final delayedStatus = Completer<ShiftStatus>();
+  bool delayNext = false;
+  @override
+  Future<ShiftStatus> load() {
+    if (!delayNext) return super.load();
+    delayNext = false;
+    return delayedStatus.future;
+  }
+}
+
 void main() {
+  testWidgets('la lectura anterior al inicio no borra la jornada nueva', (
+    tester,
+  ) async {
+    final service = _DelayedRefresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: Scaffold(body: ShiftPanel(service: service)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    service.delayNext = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(service.delayNext, isFalse);
+    await tester.tap(find.text('Iniciar jornada'));
+    await tester.pumpAndSettle();
+    service.delayedStatus.complete(const ShiftStatus());
+    await tester.pumpAndSettle();
+    expect(find.text('Terminar jornada'), findsOne);
+    expect(find.text('Iniciar jornada'), findsNothing);
+  });
+  testWidgets('un toque inicia una sola jornada aunque tarde el GPS', (
+    tester,
+  ) async {
+    final service = _SlowStart();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(),
+        home: Scaffold(body: ShiftPanel(service: service)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Iniciar jornada'));
+    await tester.pump();
+    expect(find.text('Iniciando jornada…'), findsOne);
+    expect(find.byType(LinearProgressIndicator), findsOne);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(service.starts, 1);
+    expect(find.text('Terminar jornada'), findsOne);
+  });
   for (final requirement in ShiftRequirement.values) {
     testWidgets(
       'sin jornada y con ${requirement.short} pendiente no ofrece terminar',

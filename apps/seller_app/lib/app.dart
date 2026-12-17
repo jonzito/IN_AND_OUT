@@ -295,6 +295,7 @@ class _SellerHomePageState extends State<SellerHomePage> {
     final done = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => VisitPage(
+          places: _field.places,
           visits: _field.visits,
           camera: _field.camera,
           location: _field.location,
@@ -413,6 +414,7 @@ class _SellerHomePageState extends State<SellerHomePage> {
           if (_field.plannedRoute case final planned?)
             PlannedRouteCard(
               source: planned,
+              places: _field.places,
               refreshToken: _visitsDone,
               onEnter: (place) => unawaited(_enter(place, null)),
             ),

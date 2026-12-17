@@ -123,6 +123,7 @@ void main() {
         height: 1,
       ),
     );
+    places.facades[place.id] = testFacade;
     final source = FakePlannedSource(
       _route([PlannedStop.fromPlace(place), _stop('b', 'Bodega Dos')]),
     );
@@ -143,11 +144,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Ruta de hoy: 0 de 2 locales'), findsOneWidget);
     final card = find.byType(PlannedRouteCard);
+    final photo = find.byTooltip('Ampliar fachada de Tienda Uno');
+    await tester.tap(find.descendant(of: card, matching: photo));
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOne);
+    expect(source.visited, isEmpty);
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(of: card, matching: find.text('Entrar')).first,
     );
     await tester.pumpAndSettle();
     expect(find.text('Fotos de antes'), findsOneWidget);
     expect(source.visited, {place.id});
+    await tester.tap(photo);
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOne);
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Fotos de antes'), findsOne);
   });
 }

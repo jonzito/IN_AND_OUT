@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:inout_core/inout_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../places/facade_photo_view.dart';
+import '../places/places_module.dart';
 import 'planned_route_module.dart';
 
 /// Paso 10: "Ruta de hoy" en la pantalla principal. Lista los locales que
@@ -12,11 +14,13 @@ class PlannedRouteCard extends StatefulWidget {
   const PlannedRouteCard({
     super.key,
     required this.source,
+    this.places,
     required this.onEnter,
     this.refreshToken = 0,
     this.now,
   });
 
+  final PlacesRepository? places;
   final PlannedRouteSource source;
   final void Function(Place place) onEnter;
 
@@ -80,19 +84,33 @@ class _PlannedRouteCardState extends State<PlannedRouteCard> {
         children: [
           for (var i = 0; i < r.stops.length; i++)
             ListTile(
-              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 10),
               titleTextStyle: Theme.of(context).textTheme.titleMedium,
-              leading: CircleAvatar(
-                radius: 14,
-                backgroundColor: _visited.contains(r.stops[i].placeId)
-                    ? Colors.green.shade700
-                    : scheme.primary,
-                child: _visited.contains(r.stops[i].placeId)
-                    ? const Icon(Icons.check, size: 16, color: Colors.white)
-                    : Text(
-                        '${i + 1}',
-                        style: const TextStyle(color: Colors.white),
-                      ),
+              leading: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircleAvatar(
+                    radius: 14,
+                    backgroundColor: _visited.contains(r.stops[i].placeId)
+                        ? Colors.green.shade700
+                        : scheme.primary,
+                    child: _visited.contains(r.stops[i].placeId)
+                        ? const Icon(Icons.check, size: 16, color: Colors.white)
+                        : Text(
+                            '${i + 1}',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                  ),
+                  if (widget.places != null) ...[
+                    const SizedBox(width: 6),
+                    FacadePhotoView(
+                      id: r.stops[i].placeId,
+                      name: r.stops[i].name,
+                      repository: widget.places,
+                      size: 48,
+                    ),
+                  ],
+                ],
               ),
               title: Text(r.stops[i].name),
               subtitle: i == next ? const Text('Siguiente') : null,
