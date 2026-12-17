@@ -131,29 +131,53 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
       );
     }
     final shift = status.shift;
+    Widget line(IconData icon, Widget label) => Row(
+      children: [
+        Icon(icon, size: 20, color: theme.colorScheme.primary),
+        const SizedBox(width: 10),
+        Expanded(child: label),
+      ],
+    );
     return Card(
+      color: shift == null ? null : theme.colorScheme.primaryContainer,
       margin: const EdgeInsets.all(16),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              shift == null
-                  ? 'Jornada no iniciada'
-                  : 'Jornada activa desde ${_hhmm(shift.startedAt)}',
-              style: theme.textTheme.titleLarge,
+            line(
+              Icons.schedule,
+              Text(
+                shift == null
+                    ? 'Jornada no iniciada'
+                    : 'Jornada activa desde ${_hhmm(shift.startedAt)}',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: shift == null
+                      ? null
+                      : theme.colorScheme.onPrimaryContainer,
+                ),
+              ),
             ),
             if (shift != null) ...[
               const SizedBox(height: 4),
-              Text('Cierre automático: ${_hhmm(shift.autoCloseAt)}'),
+              line(
+                Icons.calendar_today_outlined,
+                Text('Cierre automático: ${_hhmm(shift.autoCloseAt)}'),
+              ),
               const SizedBox(height: 8),
-              Text('Último GPS: ${_pointText(status.lastPoint)}'),
+              line(
+                Icons.location_on_outlined,
+                Text('Último GPS: ${_pointText(status.lastPoint)}'),
+              ),
             ],
             const SizedBox(height: 4),
-            Text(
-              'Por enviar: ${status.pending}'
-              '${status.lastSyncOk != null ? ' · último envío ${_hhmm(status.lastSyncOk!)}' : ''}',
+            line(
+              Icons.file_upload_outlined,
+              Text(
+                'Por enviar: ${status.pending}'
+                '${status.lastSyncOk != null ? ' · último envío ${_hhmm(status.lastSyncOk!)}' : ''}',
+              ),
             ),
             if (status.lastError != null)
               Text(
@@ -180,7 +204,7 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
                 label: Text(_missing.first.label),
               ),
             ],
-            const SizedBox(height: 12),
+            const Divider(height: 20),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -193,6 +217,11 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
                   )
                 else
                   FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 48),
+                      backgroundColor: theme.colorScheme.errorContainer,
+                      foregroundColor: theme.colorScheme.onErrorContainer,
+                    ),
                     onPressed: _busy ? null : _end,
                     icon: const Icon(Icons.stop),
                     label: const Text('Terminar jornada'),

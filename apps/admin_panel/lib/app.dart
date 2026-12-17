@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'theme.dart';
+
 import 'modules/admin_services.dart';
 import 'modules/auth/admin_auth.dart';
 import 'modules/auth/login_page.dart';
@@ -16,7 +18,7 @@ class AdminPanelApp extends StatelessWidget {
     return MaterialApp(
       title: 'in and out · Panel',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: const Color(0xFF0B6E4F)),
+      theme: appTheme(),
       home: StreamBuilder<AdminAuthState>(
         stream: services.auth.watch(),
         builder: (context, snap) => switch (snap.data) {

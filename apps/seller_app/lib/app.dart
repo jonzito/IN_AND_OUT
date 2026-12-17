@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:inout_core/inout_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'theme.dart';
+
 import 'field_services.dart';
 import 'modules/auth/auth_module.dart';
 import 'modules/auth/firebase_auth_service.dart';
 import 'modules/auth/login_page.dart';
-import 'modules/modules.dart';
+
 import 'modules/places/nearby_places_panel.dart';
 import 'modules/places/places_page.dart';
 import 'modules/planned_route/planned_route_card.dart';
@@ -56,7 +58,7 @@ class SellerApp extends StatelessWidget {
     return MaterialApp(
       title: 'in and out',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: const Color(0xFF0B6E4F)),
+      theme: appTheme(),
       home: AuthGate(
         auth: service,
         shiftFactory: shiftFactory ?? ForegroundShiftService.new,
@@ -349,7 +351,24 @@ class _SellerHomePageState extends State<SellerHomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('in and out · Vendedor'),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.asset(
+                'assets/operfel.png',
+                height: 42,
+                semanticLabel: 'Operfel',
+              ),
+              const SizedBox(height: 26, child: VerticalDivider(width: 20)),
+              const Text(
+                'in and out · Vendedor',
+                style: TextStyle(fontSize: 14),
+              ),
+            ],
+          ),
+        ),
         actions: [
           IconButton(
             tooltip: 'Cerrar sesión',
@@ -362,7 +381,10 @@ class _SellerHomePageState extends State<SellerHomePage> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Text('Hola ${widget.user.name}.'),
+            child: Text(
+              'Hola ${widget.user.name}.',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
           ),
           ShiftPanel(service: _shift),
           if (_openVisit case final open?)
@@ -370,7 +392,8 @@ class _SellerHomePageState extends State<SellerHomePage> {
               margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               color: Theme.of(context).colorScheme.tertiaryContainer,
               child: ListTile(
-                leading: const Icon(Icons.storefront),
+                titleTextStyle: Theme.of(context).textTheme.titleMedium,
+                leading: const Icon(Icons.storefront_outlined),
                 title: Text('Visita en curso: ${open.visit.placeName}'),
                 subtitle: Text(
                   [
@@ -420,17 +443,6 @@ class _SellerHomePageState extends State<SellerHomePage> {
               label: const Text('Ver mi ruta de hoy'),
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text('Módulos que se construyen paso a paso:'),
-          ),
-          for (final m in sellerModules)
-            ListTile(
-              leading: const Icon(Icons.extension_outlined),
-              title: Text(m.id),
-              subtitle: Text(m.description),
-              trailing: Text(m.step),
-            ),
         ],
       ),
     );
@@ -448,7 +460,24 @@ class AdminHomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('in and out · Administrador'),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.asset(
+                'assets/operfel.png',
+                height: 42,
+                semanticLabel: 'Operfel',
+              ),
+              const SizedBox(height: 26, child: VerticalDivider(width: 20)),
+              const Text(
+                'in and out · Administrador',
+                style: TextStyle(fontSize: 14),
+              ),
+            ],
+          ),
+        ),
         actions: [_SignOutButton(auth: auth)],
       ),
       body: Center(

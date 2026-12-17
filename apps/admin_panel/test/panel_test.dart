@@ -66,7 +66,7 @@ void main() {
       await tester.tap(find.text('Entrar'));
       await tester.pumpAndSettle();
       expect(find.text('Admin Prueba'), findsOneWidget);
-      expect(find.text('Locales'), findsOneWidget);
+      expect(find.text('Locales'), findsNWidgets(2));
       await tester.tap(find.byTooltip('Salir'));
       await tester.pumpAndSettle();
       expect(find.text('Panel del administrador'), findsOneWidget);
@@ -74,6 +74,25 @@ void main() {
   });
 
   group('locales', () {
+    testWidgets('el listado se adapta al ancho disponible', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.view.physicalSize = const Size(360, 740);
+      await tester.pumpWidget(
+        AdminPanelApp(
+          services: fakeServices(
+            places: FakePlaces([place('p1', 'Tienda Uno')]),
+          ),
+        ),
+      );
+      for (final width in <double>[360, 720, 1024, 1366]) {
+        tester.view.physicalSize = Size(width, 740);
+        await tester.pumpAndSettle();
+        expect(find.text('Tienda Uno'), findsOneWidget);
+        expect(find.text('Asignar actividad'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    });
     testWidgets('lista con foto, filtro y búsqueda', (tester) async {
       await wide(tester);
       final places = FakePlaces([

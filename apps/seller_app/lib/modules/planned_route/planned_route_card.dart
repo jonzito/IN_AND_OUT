@@ -73,20 +73,20 @@ class _PlannedRouteCardState extends State<PlannedRouteCard> {
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: ExpansionTile(
         initiallyExpanded: true,
-        leading: const Icon(Icons.alt_route),
+        shape: const Border(),
+        textColor: scheme.onSurface,
         title: Text('Ruta de hoy: $done de ${r.stops.length} locales'),
         subtitle: r.note == null ? null : Text(r.note!),
         children: [
           for (var i = 0; i < r.stops.length; i++)
             ListTile(
               dense: true,
+              titleTextStyle: Theme.of(context).textTheme.titleMedium,
               leading: CircleAvatar(
                 radius: 14,
                 backgroundColor: _visited.contains(r.stops[i].placeId)
                     ? Colors.green.shade700
-                    : i == next
-                    ? scheme.primary
-                    : Colors.grey,
+                    : scheme.primary,
                 child: _visited.contains(r.stops[i].placeId)
                     ? const Icon(Icons.check, size: 16, color: Colors.white)
                     : Text(

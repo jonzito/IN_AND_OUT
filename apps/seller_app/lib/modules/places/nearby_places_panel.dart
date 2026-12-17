@@ -261,8 +261,8 @@ class _PlaceCard extends StatelessWidget {
     final active = count > 0;
     final muted = scheme.onSurfaceVariant;
     Widget thumb = SizedBox(
-      width: 64,
-      height: 64,
+      width: 76,
+      height: 76,
       child: FutureBuilder<Uint8List?>(
         future: photo,
         builder: (context, snap) => snap.data == null
@@ -293,7 +293,13 @@ class _PlaceCard extends StatelessWidget {
         onTap: onEnter,
         child: Row(
           children: [
-            thumb,
+            Padding(
+              padding: const EdgeInsets.all(6),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: thumb,
+              ),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -301,9 +307,9 @@ class _PlaceCard extends StatelessWidget {
                 children: [
                   Text(
                     near.item.name,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: text.titleSmall?.copyWith(
+                    style: text.titleMedium?.copyWith(
                       color: active ? null : muted,
                     ),
                   ),

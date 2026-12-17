@@ -144,6 +144,12 @@ class _PlacesAdminPageState extends State<PlacesAdminPage> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              if (MediaQuery.sizeOf(context).width >= 980)
+                Text(
+                  'Locales',
+                  style: Theme.of(context).textTheme.headlineMedium
+                      ?.copyWith(fontWeight: FontWeight.bold),
+                ),
               SizedBox(
                 width: 320,
                 child: TextField(
@@ -187,23 +193,29 @@ class _PlacesAdminPageState extends State<PlacesAdminPage> {
                         : 'Ningún local coincide.',
                   ),
                 )
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                  itemCount: list.length,
-                  itemBuilder: (context, i) {
-                    final p = list[i];
-                    return _PlaceTile(
-                      key: ValueKey('${p.id}#${_photoVersion[p.id] ?? 0}'),
-                      place: p,
-                      data: widget.data,
-                      photo: p.hasPhoto
-                          ? widget.services.places.facadePhoto(p.id)
-                          : null,
-                      onAssign: () => unawaited(_assign(p)),
-                      onRemovePhoto: () => unawaited(_removePhoto(p)),
-                      onDelete: () => unawaited(_deletePlace(p)),
-                    );
-                  },
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: ListView.builder(
+                      padding: EdgeInsets.zero,
+                      itemCount: list.length,
+                      itemBuilder: (context, i) {
+                        final p = list[i];
+                        return _PlaceTile(
+                          key: ValueKey('${p.id}#${_photoVersion[p.id] ?? 0}'),
+                          place: p,
+                          data: widget.data,
+                          photo: p.hasPhoto
+                              ? widget.services.places.facadePhoto(p.id)
+                              : null,
+                          onAssign: () => unawaited(_assign(p)),
+                          onRemovePhoto: () => unawaited(_removePhoto(p)),
+                          onDelete: () => unawaited(_deletePlace(p)),
+                        );
+                      },
+                    ),
+                  ),
                 ),
         ),
       ],
@@ -278,9 +290,69 @@ class _PlaceTile extends StatelessWidget {
       '&mlon=${place.position.lng}#map=19/${place.position.lat}/'
       '${place.position.lng}',
     );
+    final compact = MediaQuery.sizeOf(context).width < 720;
+    final large = MediaQuery.sizeOf(context).width >= 1100;
+    final actions = Padding(
+      padding: const EdgeInsets.all(8),
+      child: Wrap(
+        alignment: WrapAlignment.end,
+        direction: compact ? Axis.horizontal : Axis.vertical,
+        children: [
+          FilledButton.tonalIcon(
+            onPressed: onAssign,
+            icon: const Icon(Icons.add_task),
+            label: const Text('Asignar actividad'),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Más opciones',
+            onSelected: (v) {
+              switch (v) {
+                case 'map':
+                  unawaited(launchUrl(mapUrl));
+                case 'photo':
+                  onRemovePhoto();
+                case 'delete':
+                  onDelete();
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'map',
+                child: ListTile(
+                  leading: Icon(Icons.map_outlined),
+                  title: Text('Ver en el mapa'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'photo',
+                enabled: place.hasPhoto,
+                child: const ListTile(
+                  leading: Icon(Icons.no_photography_outlined),
+                  title: Text('Borrar foto de fachada'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'delete',
+                child: ListTile(
+                  leading: Icon(Icons.delete_outline, color: scheme.error),
+                  title: Text(
+                    'Eliminar local',
+                    style: TextStyle(color: scheme.error),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
     final thumb = SizedBox(
-      width: 120,
-      height: 120,
+      width: compact
+          ? 88
+          : large
+          ? 156
+          : 110,
+      height: 100,
       child: photo == null
           ? ColoredBox(
               color: scheme.errorContainer,
@@ -317,33 +389,40 @@ class _PlaceTile extends StatelessWidget {
               },
             ),
     );
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          thumb,
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(place.name, style: text.titleMedium),
-                  Text('RUC ${place.ruc}', style: text.bodyMedium),
-                  if (place.address != null)
-                    Text(place.address!, style: text.bodySmall),
-                  Text(
-                    'Registrado por ${data.userName(place.createdBy)} · '
-                    '${formatDateTime(place.createdAt)}',
-                    style: text.bodySmall,
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 10),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: thumb,
+          ),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  place.name,
+                  style: large ? text.titleLarge : text.titleMedium,
+                ),
+                Text('RUC ${place.ruc}', style: text.bodyMedium),
+                if (place.address != null)
+                  Text(place.address!, style: text.bodySmall),
+                Text(
+                  'Registrado por ${data.userName(place.createdBy)} · '
+                  '${formatDateTime(place.createdAt)}',
+                  style: text.bodySmall,
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    if (!large)
                       Chip(
                         visualDensity: VisualDensity.compact,
                         avatar: const Icon(Icons.checklist, size: 18),
@@ -355,92 +434,52 @@ class _PlaceTile extends StatelessWidget {
                               : '$pending actividades pendientes',
                         ),
                       ),
-                      if (!place.hasPhoto)
-                        Chip(
-                          visualDensity: VisualDensity.compact,
-                          backgroundColor: scheme.errorContainer,
-                          label: const Text('Falta foto de fachada'),
-                        ),
-                      if (photo != null)
-                        FutureBuilder<FacadePhoto?>(
-                          future: photo,
-                          builder: (context, snap) {
-                            final flags = snap.data?.flags ?? const [];
-                            if (flags.isEmpty) return const SizedBox.shrink();
-                            return Chip(
-                              visualDensity: VisualDensity.compact,
-                              backgroundColor: scheme.tertiaryContainer,
-                              avatar: const Icon(Icons.flag_outlined, size: 18),
-                              label: Text(
-                                'Foto: ${flags.map(flagLabel).join(', ')}',
-                              ),
-                            );
-                          },
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                FilledButton.tonalIcon(
-                  onPressed: onAssign,
-                  icon: const Icon(Icons.add_task),
-                  label: const Text('Asignar actividad'),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: 'Más opciones',
-                  onSelected: (v) {
-                    switch (v) {
-                      case 'map':
-                        unawaited(launchUrl(mapUrl));
-                      case 'photo':
-                        onRemovePhoto();
-                      case 'delete':
-                        onDelete();
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    const PopupMenuItem(
-                      value: 'map',
-                      child: ListTile(
-                        leading: Icon(Icons.map_outlined),
-                        title: Text('Ver en el mapa'),
+                    if (!place.hasPhoto)
+                      Chip(
+                        visualDensity: VisualDensity.compact,
+                        backgroundColor: scheme.errorContainer,
+                        label: const Text('Falta foto de fachada'),
                       ),
-                    ),
-                    PopupMenuItem(
-                      value: 'photo',
-                      enabled: place.hasPhoto,
-                      child: const ListTile(
-                        leading: Icon(Icons.no_photography_outlined),
-                        title: Text('Borrar foto de fachada'),
+                    if (photo != null)
+                      FutureBuilder<FacadePhoto?>(
+                        future: photo,
+                        builder: (context, snap) {
+                          final flags = snap.data?.flags ?? const [];
+                          if (flags.isEmpty) return const SizedBox.shrink();
+                          return Chip(
+                            visualDensity: VisualDensity.compact,
+                            backgroundColor: scheme.tertiaryContainer,
+                            avatar: const Icon(Icons.flag_outlined, size: 18),
+                            label: Text(
+                              'Foto: ${flags.map(flagLabel).join(', ')}',
+                            ),
+                          );
+                        },
                       ),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: ListTile(
-                        leading: Icon(
-                          Icons.delete_outline,
-                          color: scheme.error,
-                        ),
-                        title: Text(
-                          'Eliminar local',
-                          style: TextStyle(color: scheme.error),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ],
             ),
           ),
-        ],
-      ),
+        ),
+        if (large)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              pending == 0
+                  ? 'Sin actividades'
+                  : pending == 1
+                  ? '1 actividad pendiente'
+                  : '$pending actividades pendientes',
+            ),
+          ),
+        if (!compact) actions,
+      ],
+    );
+    return Card(
+      margin: const EdgeInsets.only(bottom: 1),
+      shape: const RoundedRectangleBorder(),
+      child: compact ? Column(children: [row, actions]) : row,
     );
   }
 }
