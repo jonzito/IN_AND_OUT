@@ -23,6 +23,7 @@ firebase deploy --only hosting --project in-and-out-6a8bf
 - `places_admin`: locales, foto de fachada, borrar foto, eliminar local.
 - `tasks_admin`: crear, ver y eliminar actividades (colección `tasks`).
 - `users`: nombres de los vendedores (crear usuarios: más adelante).
+- `events`: panel de eventos de todos los vendedores, agrupable.
 - `visits_report`, `routes_map`, `forms_builder`: más adelante.
 
 Cada módulo tiene un contrato (clase abstracta) y una versión con Firestore,

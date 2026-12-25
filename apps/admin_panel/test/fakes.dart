@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:admin_panel/modules/admin_services.dart';
 import 'package:admin_panel/modules/auth/admin_auth.dart';
+import 'package:admin_panel/modules/events/events.dart';
 import 'package:admin_panel/modules/live_map/live_repository.dart';
 import 'package:admin_panel/modules/orders_admin/orders_admin_repository.dart';
 import 'package:admin_panel/modules/places_admin/places_admin_repository.dart';
@@ -340,6 +341,7 @@ AdminServices fakeServices({
   FakePlanned? planned,
   FakeStats? stats,
   FakeLive? live,
+  FakeEvents? events,
 }) {
   final v = visits ?? FakeVisits();
   return AdminServices(
@@ -353,8 +355,22 @@ AdminServices fakeServices({
     plannedRoutes: planned ?? FakePlanned(),
     stats: stats ?? FakeStats(),
     live: live ?? FakeLive(),
+    events: events ?? FakeEvents(),
     // Sin mapa de fondo en las pruebas (no se descarga nada).
   );
+}
+
+class FakeEvents implements EventsSource {
+  FakeEvents([this.input = const EventsInput()]);
+
+  EventsInput input;
+  final asked = <(DateTime, DateTime)>[];
+
+  @override
+  Stream<EventsInput> watch(DateTime from, DateTime to) {
+    asked.add((from, to));
+    return Stream.value(input);
+  }
 }
 
 class FakeLive implements LiveRepository {
