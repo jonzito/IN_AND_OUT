@@ -276,11 +276,11 @@ FieldServices fakeField(
   AppUser user, {
   FakePlaces? places,
   FakeLocation? location,
+  FakeGallery? gallery,
   MemoryVisitStore? store,
   MemoryDocQueue? queue,
   FakeTasks? tasks,
   PlannedRouteSource? plannedRoute,
-  FakeGallery? gallery,
 }) {
   final t = tasks ?? FakeTasks();
   return FieldServices(
