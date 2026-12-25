@@ -22,6 +22,7 @@ export 'src/models/visit.dart';
 export 'src/models/visit_photo.dart';
 export 'src/models/visit_task.dart';
 export 'src/outbox.dart';
+export 'src/planned_uses.dart';
 export 'src/presence.dart';
 export 'src/roles.dart';
 export 'src/route.dart';
