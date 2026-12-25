@@ -54,7 +54,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: PlannedRouteCard(source: source, onEnter: (p) => entered = p),
+          body: PlannedRouteCard(
+            source: source,
+            onEnter: (p) => entered = p,
+            onDirections: (_) {},
+          ),
         ),
       ),
     );
@@ -71,7 +75,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: PlannedRouteCard(source: FakePlannedSource(), onEnter: (_) {}),
+          body: PlannedRouteCard(
+            source: FakePlannedSource(),
+            onEnter: (_) {},
+            onDirections: (_) {},
+          ),
         ),
       ),
     );

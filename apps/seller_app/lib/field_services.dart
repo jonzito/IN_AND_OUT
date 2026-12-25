@@ -1,5 +1,7 @@
 import 'package:inout_core/inout_core.dart';
 
+import 'modules/directions/directions_module.dart';
+import 'modules/directions/google_maps_directions.dart';
 import 'modules/orders/orders_module.dart';
 import 'modules/photos/image_picker_capture.dart';
 import 'modules/photos/photos_module.dart';
@@ -26,6 +28,7 @@ class FieldServices {
     required this.tasks,
     required this.products,
     this.plannedRoute,
+    this.directions = const GoogleMapsDirections(),
   });
 
   /// Versión real para el vendedor [user].
@@ -71,6 +74,9 @@ class FieldServices {
 
   /// Paso 10: ruta planificada (null = no se muestra).
   final PlannedRouteSource? plannedRoute;
+
+  /// "Cómo llegar" a cada local de la ruta.
+  final DirectionsLauncher directions;
 }
 
 typedef FieldServicesFactory = FieldServices Function(AppUser user);

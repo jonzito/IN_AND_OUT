@@ -4,7 +4,8 @@ Paso 10: ruta del día que arma el administrador en el panel web
 (colección `plannedRoutes`, id `<vendedor>_<AAAA-MM-DD>`).
 
 - La pantalla principal muestra **"Ruta de hoy: N de M locales"** con los
-  locales en orden, un visto en los que ya entró y el botón "Entrar".
+  locales en orden, un visto en los que ya entró, el botón "Cómo llegar"
+  (abre Google Maps, módulo `directions`) y el botón "Entrar".
 - El mapa ("Ver mi ruta de hoy") dibuja los locales numerados y una línea
   punteada en el orden pedido.
 - Se lee UN documento al abrir la app (una lectura del plan gratis); sin

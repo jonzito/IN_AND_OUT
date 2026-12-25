@@ -13,12 +13,16 @@ class PlannedRouteCard extends StatefulWidget {
     super.key,
     required this.source,
     required this.onEnter,
+    required this.onDirections,
     this.refreshToken = 0,
     this.now,
   });
 
   final PlannedRouteSource source;
   final void Function(Place place) onEnter;
+
+  /// "Cómo llegar" a ese local (abre Google Maps).
+  final void Function(PlannedStop stop) onDirections;
 
   /// Cambiarlo vuelve a leer los visitados (al terminar una visita).
   final int refreshToken;
@@ -96,9 +100,21 @@ class _PlannedRouteCardState extends State<PlannedRouteCard> {
               ),
               title: Text(r.stops[i].name),
               subtitle: i == next ? const Text('Siguiente') : null,
-              trailing: TextButton(
-                onPressed: () => widget.onEnter(placeFromStop(r.stops[i], day)),
-                child: const Text('Entrar'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Cómo llegar a ${r.stops[i].name}',
+                    icon: const Icon(Icons.directions),
+                    color: scheme.primary,
+                    onPressed: () => widget.onDirections(r.stops[i]),
+                  ),
+                  TextButton(
+                    onPressed: () =>
+                        widget.onEnter(placeFromStop(r.stops[i], day)),
+                    child: const Text('Entrar'),
+                  ),
+                ],
               ),
             ),
         ],
