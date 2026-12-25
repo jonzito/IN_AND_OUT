@@ -17,6 +17,7 @@ import 'modules/route_map/sqlite_route_store.dart';
 import 'modules/shift/foreground_shift_service.dart';
 import 'modules/shift/shift_module.dart';
 import 'modules/shift/shift_panel.dart';
+import 'modules/visits/late_photos_page.dart';
 import 'modules/visits/visit_aware_shift_service.dart';
 import 'modules/visits/visit_page.dart';
 import 'modules/visits/visits_module.dart';
@@ -295,6 +296,7 @@ class _SellerHomePageState extends State<SellerHomePage> {
         builder: (_) => VisitPage(
           visits: _field.visits,
           camera: _field.camera,
+          gallery: _field.gallery,
           location: _field.location,
           products: _field.products,
         ),
@@ -310,6 +312,21 @@ class _SellerHomePageState extends State<SellerHomePage> {
         _visitsDone++; // vuelve a contar actividades en "Locales cerca"
       });
     }
+  }
+
+  /// Fotos de galería para visitas ya terminadas.
+  Future<void> _openLatePhotos() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            LatePhotosPage(visits: _field.visits, gallery: _field.gallery),
+      ),
+    );
+    // Con la jornada abierta salen en el próximo envío; sin jornada nadie
+    // más vacía la cola.
+    try {
+      if (!(await _shift.load()).isActive) await _shift.sendPendingNow();
+    } catch (_) {} // quedan en la cola para el próximo intento
   }
 
   /// No se puede cerrar sesión con la jornada abierta: el GPS seguiría
@@ -410,6 +427,14 @@ class _SellerHomePageState extends State<SellerHomePage> {
               onPressed: _openPlaces,
               icon: const Icon(Icons.storefront_outlined),
               label: const Text('Locales y visitas'),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: FilledButton.tonalIcon(
+              onPressed: _openLatePhotos,
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('Agregar fotos a visitas terminadas'),
             ),
           ),
           Padding(

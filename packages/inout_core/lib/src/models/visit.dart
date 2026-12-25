@@ -110,6 +110,14 @@ class Visit {
       ? null
       : distanceMeters(checkInFix!.position, placePosition);
 
+  /// El GPS confirmó la llegada y a la hora [t] todavía no había salido.
+  bool gpsConfirmsPresenceAt(DateTime t) {
+    final arrived = arrivedAt;
+    if (arrived == null) return false;
+    final end = leftAt ?? checkOutAt;
+    return !t.isBefore(arrived) && (end == null || !t.isAfter(end));
+  }
+
   Visit close({
     required DateTime now,
     required VisitEndReason reason,

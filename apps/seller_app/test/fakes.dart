@@ -228,6 +228,19 @@ class FakeCamera implements PhotoCapture {
   Future<CapturedPhoto?> recoverLost() async => null;
 }
 
+/// Galería falsa: cada selección entrega las fotos de [next].
+class FakeGallery implements PhotoGallery {
+  List<CapturedPhoto> next = [];
+
+  @override
+  Future<List<String>> pick() async => [
+    for (var i = 0; i < next.length; i++) '$i',
+  ];
+
+  @override
+  Future<CapturedPhoto> load(String path) async => next[int.parse(path)];
+}
+
 /// Paso 8: actividades en memoria.
 class FakeTasks implements TasksRepository {
   FakeTasks([List<VisitTask>? tasks]) : tasks = tasks ?? [];
@@ -267,6 +280,7 @@ FieldServices fakeField(
   MemoryDocQueue? queue,
   FakeTasks? tasks,
   PlannedRouteSource? plannedRoute,
+  FakeGallery? gallery,
 }) {
   final t = tasks ?? FakeTasks();
   return FieldServices(
@@ -279,6 +293,7 @@ FieldServices fakeField(
       taskRepo: t,
     ),
     camera: FakeCamera(),
+    gallery: gallery ?? FakeGallery(),
     tasks: t,
     products: memoryCatalog(),
     plannedRoute: plannedRoute,

@@ -5,8 +5,8 @@ import 'package:image_picker/image_picker.dart';
 import 'photo_compressor.dart';
 import 'photos_module.dart';
 
-/// Cámara real del celular (paquete image_picker). Solo cámara: no se
-/// ofrece la galería.
+/// Cámara real del celular (paquete image_picker). La galería va
+/// aparte, en `device_gallery.dart`.
 class ImagePickerCapture implements PhotoCapture {
   ImagePickerCapture({ImagePicker? picker}) : _picker = picker ?? ImagePicker();
 

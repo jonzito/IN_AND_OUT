@@ -4,6 +4,7 @@ import 'geo.dart';
 import 'models/place.dart';
 import 'models/visit.dart';
 import 'models/visit_photo.dart';
+import 'photo_window.dart';
 
 /// Marcas de una foto. No bloquean nada: avisan al administrador.
 enum PhotoFlag {
@@ -12,7 +13,8 @@ enum PhotoFlag {
   exifMismatch('La hora guardada dentro de la foto no coincide'),
   farFromPlace('Foto tomada lejos del local'),
   noLocation('Sin ubicación al tomar la foto'),
-  mockLocation('Ubicación falsa al tomar la foto');
+  mockLocation('Ubicación falsa al tomar la foto'),
+  noTime('Foto de galería sin hora: revisar a mano');
 
   const PhotoFlag(this.label);
 
@@ -79,38 +81,10 @@ VisitAudit auditVisit(
     return const VisitAudit(visitFlags: [], photoFlags: {});
   }
   final formAt = visit.checkOutAt ?? DateTime.now();
-  final tol = AppConfig.photoClockTolerance;
   final photoFlags = <String, List<PhotoFlag>>{};
 
   for (final p in photos) {
-    final flags = <PhotoFlag>[];
-    final t = p.capturedAt;
-    if (t.isBefore(visit.checkInAt.subtract(tol)) ||
-        t.isAfter(formAt.add(tol))) {
-      flags.add(PhotoFlag.outsideVisit);
-    }
-    final gap = p.kind == PhotoKind.before
-        ? t.difference(visit.checkInAt)
-        : formAt.difference(t);
-    if (gap > AppConfig.photoFormMaxGap) flags.add(PhotoFlag.farFromForm);
-    final exif = p.exifAt;
-    if (exif != null && exif.difference(t).abs() > AppConfig.exifMaxGap) {
-      flags.add(PhotoFlag.exifMismatch);
-    }
-    final fix = p.fix;
-    if (fix == null) {
-      flags.add(PhotoFlag.noLocation);
-    } else {
-      if (fix.isMocked) flags.add(PhotoFlag.mockLocation);
-      final d = distanceMeters(fix.position, visit.placePosition);
-      // Se descuenta el error del GPS (hasta 50 m) para no castigar
-      // una mala señal dentro del local.
-      final margin = fix.accuracyMeters.clamp(0, 50);
-      if (d - margin > AppConfig.photoMaxDistanceMeters) {
-        flags.add(PhotoFlag.farFromPlace);
-      }
-    }
-    photoFlags[p.id] = flags;
+    photoFlags[p.id] = auditPhoto(visit, p);
   }
 
   final visitFlags = <VisitFlag>[];
@@ -128,17 +102,19 @@ VisitAudit auditVisit(
   }
   final before = [
     for (final p in photos)
-      if (p.kind == PhotoKind.before) p.capturedAt,
+      if (p.kind == PhotoKind.before && !p.noTime) p.capturedAt,
   ]..sort();
   final after = [
     for (final p in photos)
-      if (p.kind == PhotoKind.after) p.capturedAt,
+      if (p.kind == PhotoKind.after && !p.noTime) p.capturedAt,
   ]..sort();
-  if (before.length < AppConfig.photosMinPerKind ||
-      after.length < AppConfig.photosMinPerKind) {
+  int count(PhotoKind k) => photos.where((p) => p.kind == k).length;
+  if (count(PhotoKind.before) < AppConfig.photosMinPerKind ||
+      count(PhotoKind.after) < AppConfig.photosMinPerKind) {
     visitFlags.add(VisitFlag.missingPhotos);
-  } else if (after.last.difference(before.first) <
-      AppConfig.minBeforeAfterGap) {
+  } else if (before.isNotEmpty &&
+      after.isNotEmpty &&
+      after.last.difference(before.first) < AppConfig.minBeforeAfterGap) {
     visitFlags.add(VisitFlag.photosTooClose);
   }
   if (photoFlags.values.any((f) => f.isNotEmpty)) {
@@ -148,12 +124,64 @@ VisitAudit auditVisit(
     visitFlags.add(VisitFlag.notClosedBySeller);
   }
   // Paso 8: se fue del local (GPS) y llenó el formulario mucho después.
+  // Con fotos de galería es lo normal (las sube al salir): no se marca.
   final left = visit.leftAt;
-  if (left != null && formAt.difference(left) > AppConfig.photoFormMaxGap) {
+  if (left != null &&
+      !photos.any((p) => p.fromGallery) &&
+      formAt.difference(left) > AppConfig.photoFormMaxGap) {
     visitFlags.add(VisitFlag.finishedAway);
   }
   if (pendingTasks > 0) visitFlags.add(VisitFlag.pendingTasks);
   return VisitAudit(visitFlags: visitFlags, photoFlags: photoFlags);
+}
+
+/// Marcas de una foto de la visita CERRADA [visit].
+///
+/// Las de galería se comparan con la estadía en el local (entrada y salida),
+/// no con la hora en que se llenó el formulario.
+List<PhotoFlag> auditPhoto(Visit visit, VisitPhoto p) {
+  final flags = <PhotoFlag>[];
+  final formAt = visit.checkOutAt ?? DateTime.now();
+  final tol = AppConfig.photoClockTolerance;
+  final t = p.capturedAt;
+  if (p.fromGallery) {
+    if (p.noTime) {
+      flags.add(PhotoFlag.noTime);
+    } else if (!PhotoWindow.of(visit).contains(t)) {
+      flags.add(PhotoFlag.outsideVisit);
+    }
+  } else {
+    if (t.isBefore(visit.checkInAt.subtract(tol)) ||
+        t.isAfter(formAt.add(tol))) {
+      flags.add(PhotoFlag.outsideVisit);
+    }
+    final gap = p.kind == PhotoKind.before
+        ? t.difference(visit.checkInAt)
+        : formAt.difference(t);
+    if (gap > AppConfig.photoFormMaxGap) flags.add(PhotoFlag.farFromForm);
+    final exif = p.exifAt;
+    if (exif != null && exif.difference(t).abs() > AppConfig.exifMaxGap) {
+      flags.add(PhotoFlag.exifMismatch);
+    }
+  }
+  final fix = p.fix;
+  if (fix == null) {
+    // Sin hora no hay con qué ubicarla, y ya queda marcada por eso. Con hora
+    // basta que el GPS haya confirmado que estaba en el local.
+    final located =
+        p.fromGallery && (p.noTime || visit.gpsConfirmsPresenceAt(t));
+    if (!located) flags.add(PhotoFlag.noLocation);
+  } else {
+    if (fix.isMocked) flags.add(PhotoFlag.mockLocation);
+    final d = distanceMeters(fix.position, visit.placePosition);
+    // Se descuenta el error del GPS (hasta 50 m) para no castigar
+    // una mala señal dentro del local.
+    final margin = fix.accuracyMeters.clamp(0, 50);
+    if (d - margin > AppConfig.photoMaxDistanceMeters) {
+      flags.add(PhotoFlag.farFromPlace);
+    }
+  }
+  return flags;
 }
 
 /// Revisa la foto de la fachada tomada al registrar [place]: debe tomarse

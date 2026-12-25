@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../orders/orders_module.dart';
 import '../photos/photos_module.dart';
 import '../places/places_module.dart';
+import 'gallery_import.dart';
 import 'visits_module.dart';
 
 /// Pantalla de la visita en curso: fotos de antes, fotos de después,
@@ -19,12 +20,14 @@ class VisitPage extends StatefulWidget {
     super.key,
     required this.visits,
     required this.camera,
+    required this.gallery,
     required this.location,
     required this.products,
   });
 
   final VisitsService visits;
   final PhotoCapture camera;
+  final PhotoGallery gallery;
   final LocationProbe location;
 
   /// Paso 9: catálogo de productos para el pedido.
@@ -131,6 +134,24 @@ class _VisitPageState extends State<VisitPage> {
     }
   }
 
+  Future<void> _addFromGallery(PhotoKind kind) async {
+    setState(() => _busy = 'Abriendo galería…');
+    try {
+      await importFromGallery(
+        context,
+        visits: widget.visits,
+        gallery: widget.gallery,
+        kind: kind,
+        onProgress: (text) {
+          if (mounted) setState(() => _busy = text);
+        },
+      );
+    } finally {
+      if (mounted) setState(() => _busy = null);
+      await _load();
+    }
+  }
+
   Future<void> _showPhoto(StoredPhoto photo) async {
     final bytes = _thumbs[photo.localId];
     final delete = await showDialog<bool>(
@@ -146,7 +167,11 @@ class _VisitPageState extends State<VisitPage> {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text('Tomada a las ${_hhmm(photo.meta.capturedAt)}'),
+                    child: Text(
+                      photo.meta.noTime
+                          ? 'Sin hora de toma'
+                          : 'Tomada a las ${_hhmm(photo.meta.capturedAt)}',
+                    ),
                   ),
                   TextButton.icon(
                     onPressed: () => Navigator.pop(context, true),
@@ -237,7 +262,9 @@ class _VisitPageState extends State<VisitPage> {
         builder: (context) => AlertDialog(
           title: Text('¿Terminar sin $missing?'),
           content: const Text(
-            'La visita quedará marcada para revisión del administrador.',
+            'La visita quedará marcada para revisión del administrador. '
+            'Las fotos que ya tomaste las puedes subir después, en "Agregar '
+            'fotos a visitas terminadas".',
           ),
           actions: [
             TextButton(
@@ -306,7 +333,8 @@ class _VisitPageState extends State<VisitPage> {
                       title: Text('Saliste del local a las ${_hhmm(left)}'),
                       subtitle: const Text(
                         'Si ya terminaste, termina la visita. Si te falta '
-                        'algo, vuelve al local.',
+                        'algo, vuelve al local. Las fotos que tomaste '
+                        'adentro las puedes subir de la galería.',
                       ),
                     ),
                   ),
@@ -320,6 +348,9 @@ class _VisitPageState extends State<VisitPage> {
                   onAdd: _busy == null
                       ? () => _takePhoto(PhotoKind.before)
                       : null,
+                  onGallery: _busy == null
+                      ? () => _addFromGallery(PhotoKind.before)
+                      : null,
                   onTap: _showPhoto,
                 ),
                 const SizedBox(height: 16),
@@ -331,6 +362,9 @@ class _VisitPageState extends State<VisitPage> {
                   read: widget.visits.readPhoto,
                   onAdd: _busy == null
                       ? () => _takePhoto(PhotoKind.after)
+                      : null,
+                  onGallery: _busy == null
+                      ? () => _addFromGallery(PhotoKind.after)
                       : null,
                   onTap: _showPhoto,
                 ),
@@ -547,6 +581,7 @@ class _PhotoSection extends StatelessWidget {
     required this.thumbs,
     required this.read,
     required this.onAdd,
+    required this.onGallery,
     required this.onTap,
   });
 
@@ -556,6 +591,7 @@ class _PhotoSection extends StatelessWidget {
   final Map<String, Uint8List?> thumbs;
   final Future<Uint8List?> Function(StoredPhoto) read;
   final VoidCallback? onAdd;
+  final VoidCallback? onGallery;
   final void Function(StoredPhoto) onTap;
 
   @override
@@ -591,27 +627,19 @@ class _PhotoSection extends StatelessWidget {
                         onTap: () => onTap(p),
                       ),
                     ),
-                  if (canAdd)
-                    SizedBox(
-                      width: 96,
-                      child: OutlinedButton(
-                        onPressed: onAdd,
-                        style: OutlinedButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.photo_camera_outlined, size: 32),
-                            SizedBox(height: 4),
-                            Text('Tomar foto'),
-                          ],
-                        ),
-                      ),
+                  if (canAdd) ...[
+                    _AddTile(
+                      icon: Icons.photo_camera_outlined,
+                      label: 'Tomar foto',
+                      onPressed: onAdd,
                     ),
+                    const SizedBox(width: 8),
+                    _AddTile(
+                      icon: Icons.photo_library_outlined,
+                      label: 'Galería',
+                      onPressed: onGallery,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -620,6 +648,38 @@ class _PhotoSection extends StatelessWidget {
       ),
     );
   }
+}
+
+class _AddTile extends StatelessWidget {
+  const _AddTile({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 96,
+    child: OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        padding: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 32),
+          const SizedBox(height: 4),
+          Text(label),
+        ],
+      ),
+    ),
+  );
 }
 
 class _Thumb extends StatelessWidget {
@@ -670,7 +730,9 @@ class _Thumb extends StatelessWidget {
                 child: ColoredBox(
                   color: Colors.black54,
                   child: Text(
-                    _hhmm(photo.meta.capturedAt),
+                    photo.meta.noTime
+                        ? 'Sin hora'
+                        : _hhmm(photo.meta.capturedAt),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white, fontSize: 12),
                   ),

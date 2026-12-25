@@ -187,6 +187,34 @@ void main() {
   });
 
   group('Paso 10: visitas', () {
+    test('fotos de galería agregadas después de terminar', () {
+      final base = {
+        ...Visit(
+          id: 'v1_1',
+          sellerId: 'v1',
+          shiftId: 's1',
+          placeId: 'p1',
+          placeName: 'Tienda Uno',
+          placePosition: const LatLng(-2.17, -79.92),
+          checkInAt: DateTime(2026, 12, 15, 9),
+          checkOutAt: DateTime(2026, 12, 15, 9, 20),
+          endReason: VisitEndReason.manual,
+        ).toLocalMap(),
+        'photos': {'before': 1, 'after': 0},
+        'flags': ['missingPhotos'],
+      };
+      expect(AdminVisit.fromMap('v1_1', base).currentFlags, [
+        VisitFlag.missingPhotos,
+      ]);
+      final v = AdminVisit.fromMap('v1_1', {
+        ...base,
+        'latePhotos': {'before': 0, 'after': 2},
+        'latePhotosFlagged': 1,
+      });
+      expect((v.before, v.after, v.latePhotos), (1, 2, 2));
+      expect(v.currentFlags, [VisitFlag.photoFlags]);
+    });
+
     testWidgets('lista con tiempos, fotos y marcas de "sabidos"', (
       tester,
     ) async {
@@ -231,6 +259,21 @@ void main() {
             flags: const [PhotoFlag.farFromPlace],
             jpeg: onePixelPng,
           ),
+          AdminPhoto(
+            photo: VisitPhoto(
+              id: 'v1_1_before_2',
+              visitId: 'v1_1',
+              sellerId: 'v1',
+              placeId: 'p1',
+              kind: PhotoKind.before,
+              capturedAt: at(12, 34),
+              addedAt: at(12, 34),
+              fromGallery: true,
+              noTime: true,
+            ),
+            flags: const [PhotoFlag.noTime],
+            jpeg: onePixelPng,
+          ),
         ];
       final services = fakeServices(visits: visits);
       await tester.pumpWidget(
@@ -253,6 +296,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(VisitFlag.photosTooClose.label), findsOneWidget);
       expect(find.textContaining(PhotoFlag.farFromPlace.label), findsOneWidget);
+      expect(
+        find.text(
+          'Antes · de galería, subida 12:34 · ${PhotoFlag.noTime.label}',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Falta.'), findsOneWidget); // sin foto de después
 
       await tester.tap(find.text('Solo marcadas ("sabidos")'));

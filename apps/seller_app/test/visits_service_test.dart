@@ -122,6 +122,112 @@ void main() {
     );
   });
 
+  group('fotos de galería', () {
+    CapturedPhoto picked(String hash, DateTime? at, {GeoFix? fix}) =>
+        CapturedPhoto(
+          jpeg: Uint8List.fromList([7]),
+          capturedAt: at ?? now,
+          exifAt: at,
+          exifFix: fix,
+          hash: hash,
+          width: 1,
+          height: 1,
+        );
+    DateTime min(int m) => DateTime(2026, 12, 15, 10, m);
+
+    test('solo entran las tomadas entre la entrada y la salida', () async {
+      await visits.checkIn(place: place, shiftId: 's1', fix: here());
+      now = min(40);
+      await visits.markPresence(leftAt: min(20));
+      Future<GalleryPhotoResult> add(String h, DateTime? at) =>
+          visits.addGalleryPhoto(PhotoKind.after, picked(h, at));
+
+      expect(await add('a', min(10)), GalleryPhotoResult.added);
+      expect(await add('b', min(30)), GalleryPhotoResult.outsideVisit);
+      expect(
+        await add('c', DateTime(2026, 12, 15, 9, 50)),
+        GalleryPhotoResult.outsideVisit,
+      );
+      expect(
+        await add('d', DateTime(2026, 12, 14, 10, 10)),
+        GalleryPhotoResult.outsideVisit,
+      );
+      expect(await add('a', min(10)), GalleryPhotoResult.duplicate);
+      expect(await add('e', null), GalleryPhotoResult.addedWithoutTime);
+      expect((await visits.current())!.photos, hasLength(2));
+    });
+
+    test('sin ubicación en la foto usa la ruta a esa hora', () async {
+      visits = QueueVisitsService(
+        sellerId: 'v1',
+        store: store,
+        queue: queue,
+        clock: () => now,
+        route: (shiftId) async => [
+          TrackPoint(
+            time: min(4),
+            lat: _shop.lat,
+            lng: _shop.lng,
+            accuracyMeters: 9,
+          ),
+        ],
+      );
+      await visits.checkIn(place: place, shiftId: 's1', fix: here());
+      now = min(20);
+      await visits.addGalleryPhoto(PhotoKind.before, picked('a', min(5)));
+      await visits.addGalleryPhoto(
+        PhotoKind.after,
+        picked('b', min(15), fix: here()),
+      );
+      final photos = (await visits.current())!.photos;
+      expect(photos.first.meta.fix!.accuracyMeters, 9);
+      expect(photos.first.meta.fixFromRoute, isTrue);
+      expect(photos.last.meta.fixFromRoute, isFalse);
+
+      final audit = await visits.finish();
+      expect(audit.isClean, isTrue, reason: '${audit.visitFlags}');
+      expect(queue.docs[1].data['source'], 'gallery');
+      expect(queue.docs[1].data['locFrom'], 'route');
+    });
+
+    test('visita terminada: acepta fotos 48 h, sin repetirlas', () async {
+      await visits.checkIn(place: place, shiftId: 's1', fix: here());
+      await visits.addGalleryPhoto(
+        PhotoKind.before,
+        picked('a', min(1), fix: here()),
+      );
+      now = min(20);
+      await visits.finish();
+      final id = (await visits.recentVisits()).single.visit.id;
+      final sent = queue.docs.length;
+
+      now = min(20).add(const Duration(hours: 5));
+      Future<GalleryPhotoResult> add(String h, DateTime? at) =>
+          visits.addGalleryPhoto(PhotoKind.before, picked(h, at), visitId: id);
+      expect(await add('a', min(1)), GalleryPhotoResult.duplicate);
+      expect(await add('b', min(50)), GalleryPhotoResult.outsideVisit);
+      expect(queue.docs, hasLength(sent));
+      expect(await add('c', min(9)), GalleryPhotoResult.added);
+      expect(await add('d', null), GalleryPhotoResult.addedWithoutTime);
+
+      final photo = queue.docs[sent];
+      expect(photo.collection, Collections.photos);
+      expect(photo.id, '${id}_before_2');
+      expect(photo.data['flags'], ['noLocation']);
+      expect(queue.docs[sent + 2].id, '${id}_before_3');
+      expect(queue.docs.last.data, {
+        'sellerId': 'v1',
+        'latePhotos': {'before': 2, 'after': 0},
+        'latePhotosFlagged': 2,
+        'latePhotosAt': now.toUtc().toIso8601String(),
+      });
+
+      now = now.add(AppConfig.latePhotosWindow);
+      expect(await visits.recentVisits(), isEmpty);
+      await expectLater(add('e', min(9)), throwsStateError);
+    });
+  });
+
   group('Paso 9: pedido', () {
     OrderLine line(String code, int qty, [String product = 'Arroz']) =>
         OrderLine.clean(code: code, product: product, quantity: qty);

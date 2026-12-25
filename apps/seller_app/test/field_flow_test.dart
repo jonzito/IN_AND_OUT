@@ -41,6 +41,7 @@ void main() {
     WidgetTester tester, {
     bool shiftActive = true,
     FakeTasks? tasks,
+    FakeGallery? gallery,
   }) async {
     places = FakePlaces();
     queue = MemoryDocQueue();
@@ -71,6 +72,7 @@ void main() {
           location: FakeLocation(_shop),
           queue: queue,
           tasks: tasks,
+          gallery: gallery,
         ),
       ),
     );
@@ -300,6 +302,59 @@ void main() {
       Collections.photos,
       Collections.visits,
     ]);
+  });
+
+  testWidgets('galería: durante la visita y después de terminarla', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    CapturedPhoto picked(int n, DateTime? at) => CapturedPhoto(
+      jpeg: Uint8List.fromList([n]),
+      capturedAt: at ?? DateTime.now(),
+      exifAt: at,
+      hash: 'h$n',
+      width: 1,
+      height: 1,
+    );
+    final gallery = FakeGallery();
+    await pumpApp(tester, gallery: gallery);
+    await openPlaces(tester);
+    await tester.tap(find.text('Entrar'));
+    await tester.pumpAndSettle();
+
+    gallery.next = [
+      picked(1, DateTime.now()),
+      picked(2, DateTime.now().subtract(const Duration(days: 1))),
+      picked(3, null),
+    ];
+    await tester.tap(find.text('Galería').first);
+    await tester.pumpAndSettle();
+    expect(find.text('2 fotos agregadas'), findsOneWidget);
+    expect(find.textContaining('fuera de tu visita'), findsOneWidget);
+    expect(find.textContaining('WhatsApp'), findsOneWidget);
+    await tester.tap(find.text('Entendido'));
+    await tester.pumpAndSettle();
+    expect(find.text('2/${AppConfig.photosMaxPerKind}'), findsOneWidget);
+    expect(find.text('Sin hora'), findsOneWidget);
+
+    await tester.tap(find.text('Terminar sin todas las fotos'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Terminar'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Agregar fotos a visitas terminadas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Antes (2)'), findsOneWidget);
+    gallery.next = [picked(4, DateTime.now())];
+    await tester.tap(find.text('Después (0)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Después (1)'), findsOneWidget);
+    expect(find.text('1 foto agregada'), findsOneWidget);
+    expect(queue.docs.last.data['latePhotos'], {'before': 0, 'after': 1});
   });
 
   testWidgets('Paso 9: pedido con dos líneas dentro de la visita', (
