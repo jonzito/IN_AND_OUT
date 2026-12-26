@@ -9,6 +9,7 @@ export 'src/config.dart';
 export 'src/geo.dart';
 export 'src/geohash.dart';
 export 'src/movement_filter.dart';
+export 'src/photo_window.dart';
 export 'src/models/app_user.dart';
 export 'src/models/place.dart';
 export 'src/models/planned_route.dart';

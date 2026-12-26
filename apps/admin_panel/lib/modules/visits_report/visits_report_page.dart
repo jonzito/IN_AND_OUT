@@ -255,7 +255,11 @@ class VisitCard extends StatelessWidget {
                   ),
                 const SizedBox(height: 12),
                 if (item.before + item.after > 0)
-                  _Photos(visit: item, services: services)
+                  _Photos(
+                    key: ValueKey(item.before + item.after),
+                    visit: item,
+                    services: services,
+                  )
                 else
                   const Text('Sin fotos.'),
               ],
@@ -327,7 +331,7 @@ class _Times extends StatelessWidget {
 }
 
 class _Photos extends StatefulWidget {
-  const _Photos({required this.visit, required this.services});
+  const _Photos({super.key, required this.visit, required this.services});
 
   final AdminVisit visit;
   final AdminServices services;
@@ -366,8 +370,13 @@ class _PhotosState extends State<_Photos> {
         : distanceMeters(ph.fix!.position, widget.visit.visit.placePosition);
     return [
       ph.kind == PhotoKind.before ? 'Antes' : 'Después',
-      formatHour(ph.capturedAt),
-      if (d != null) 'a ${d.round()} m del local',
+      if (!ph.noTime) formatHour(ph.capturedAt),
+      if (ph.fromGallery)
+        ph.addedAt == null
+            ? 'de galería'
+            : 'de galería, subida ${formatHour(ph.addedAt!)}',
+      if (d != null)
+        'a ${d.round()} m del local${ph.fixFromRoute ? ' según su ruta' : ''}',
       for (final f in p.flags) f.label,
     ].join(' · ');
   }

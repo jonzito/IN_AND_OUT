@@ -131,7 +131,18 @@ abstract final class AppConfig {
 
   /// Paso 7: fotos mínimas y máximas por tipo (antes / después) en una visita.
   static const photosMinPerKind = 1;
-  static const photosMaxPerKind = 3;
+
+  /// El vendedor puede subir las que quiera; el tope solo evita un accidente
+  /// (seleccionar toda la galería) que llene el plan gratis.
+  static const photosMaxPerKind = 20;
+
+  /// Fotos de galería: tiempo después de terminar una visita en que todavía
+  /// se le pueden agregar fotos.
+  static const latePhotosWindow = Duration(hours: 48);
+
+  /// Fotos de galería sin ubicación: se usa el punto de la ruta más cercano
+  /// en hora, si está a menos de esto.
+  static const photoRouteMaxGap = Duration(minutes: 10);
 
   /// Paso 7: radio para buscar locales cercanos en la lista.
   static const placesSearchRadiusMeters = 500.0;

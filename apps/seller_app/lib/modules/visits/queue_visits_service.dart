@@ -17,6 +17,7 @@ class QueueVisitsService implements VisitsService {
     required this.store,
     required this.queue,
     this.taskRepo,
+    this.route,
     DateTime Function()? clock,
   }) : _now = clock ?? DateTime.now;
 
@@ -26,9 +27,14 @@ class QueueVisitsService implements VisitsService {
 
   /// Paso 8: actividades precargadas (null = sin actividades).
   final TasksRepository? taskRepo;
+
+  /// Puntos de la ruta de una jornada, para ubicar las fotos de galería que
+  /// no traen ubicación (null = no se busca).
+  final Future<List<TrackPoint>> Function(String shiftId)? route;
   final DateTime Function() _now;
 
   static const _pendingKindKey = 'pendingKind';
+  static const _recentKey = 'recentVisits';
   static String _doneKey(String visitId) => 'tasksDone:$visitId';
   static String _orderKey(String visitId) => 'order:$visitId';
   int _seq = 0;
@@ -213,9 +219,7 @@ class QueueVisitsService implements VisitsService {
     if (existing >= AppConfig.photosMaxPerKind) {
       throw StateError('Máximo ${AppConfig.photosMaxPerKind} fotos');
     }
-    // Id local ordenable: hora de toma + contador.
-    final localId =
-        '${photo.capturedAt.microsecondsSinceEpoch}_${kind.name}_${_seq++}';
+    final localId = _localId(kind, photo);
     final stored = StoredPhoto(
       localId: localId,
       meta: VisitPhoto(
@@ -235,6 +239,168 @@ class QueueVisitsService implements VisitsService {
     await store.addPhoto(stored, photo.jpeg);
     return stored;
   }
+
+  /// Id local ordenable: hora de toma + contador.
+  String _localId(PhotoKind kind, CapturedPhoto photo) =>
+      '${photo.capturedAt.microsecondsSinceEpoch}_${kind.name}_${_seq++}';
+
+  // -------------------------------------------------------------------
+  // Fotos de galería.
+  // -------------------------------------------------------------------
+
+  @override
+  Future<GalleryPhotoResult> addGalleryPhoto(
+    PhotoKind kind,
+    CapturedPhoto photo, {
+    String? visitId,
+  }) async {
+    final recents = await recentVisits();
+    final RecentVisit? closed;
+    final Visit visit;
+    final List<StoredPhoto> stored;
+    if (visitId == null) {
+      closed = null;
+      visit = await _requireOpen();
+      stored = await store.photos(visit.id);
+    } else {
+      closed = recents.where((r) => r.visit.id == visitId).firstOrNull;
+      if (closed == null) {
+        throw StateError('Esta visita ya no acepta más fotos');
+      }
+      visit = closed.visit;
+      final open = await store.openVisit();
+      stored = open == null ? const [] : await store.photos(open.id);
+    }
+
+    final takenAt = photo.exifAt;
+    if (takenAt != null &&
+        !PhotoWindow.of(visit, now: _now()).contains(takenAt)) {
+      return GalleryPhotoResult.outsideVisit;
+    }
+    final hash = photo.hash;
+    if (hash != null &&
+        (stored.any((p) => p.meta.hash == hash) ||
+            recents.any((r) => r.hashes.contains(hash)))) {
+      return GalleryPhotoResult.duplicate;
+    }
+    final count =
+        closed?.count(kind) ?? stored.where((p) => p.meta.kind == kind).length;
+    if (count >= AppConfig.photosMaxPerKind) return GalleryPhotoResult.full;
+
+    final routeFix = photo.exifFix == null && takenAt != null
+        ? await _routeFix(visit.shiftId, takenAt)
+        : null;
+    final localId = _localId(kind, photo);
+    final meta = VisitPhoto(
+      id: localId,
+      visitId: visit.id,
+      sellerId: sellerId,
+      placeId: visit.placeId,
+      kind: kind,
+      capturedAt: takenAt ?? _now(),
+      exifAt: takenAt,
+      fix: photo.exifFix ?? routeFix,
+      fixFromRoute: routeFix != null,
+      width: photo.width,
+      height: photo.height,
+      bytes: photo.jpeg.length,
+      fromGallery: true,
+      addedAt: _now(),
+      noTime: takenAt == null,
+      hash: hash,
+    );
+    if (closed == null) {
+      await store.addPhoto(
+        StoredPhoto(localId: localId, meta: meta),
+        photo.jpeg,
+      );
+    } else {
+      await _sendLatePhoto(closed, meta, photo.jpeg, recents);
+    }
+    return takenAt == null
+        ? GalleryPhotoResult.addedWithoutTime
+        : GalleryPhotoResult.added;
+  }
+
+  Future<GeoFix?> _routeFix(String shiftId, DateTime t) async {
+    try {
+      final points = await route?.call(shiftId);
+      return points == null ? null : positionAt(points, t);
+    } catch (_) {
+      return null; // sin ruta la foto entra igual, marcada "sin ubicación"
+    }
+  }
+
+  /// La visita ya se envió: la foto va directo a la cola y en la visita solo
+  /// se actualiza el resumen de fotos agregadas después (las reglas no dejan
+  /// tocar nada más de una visita cerrada).
+  Future<void> _sendLatePhoto(
+    RecentVisit closed,
+    VisitPhoto meta,
+    Uint8List jpeg,
+    List<RecentVisit> recents,
+  ) async {
+    final visit = closed.visit;
+    final kind = meta.kind;
+    final named = meta.withId(
+      VisitPhoto.idFor(visit.id, kind, closed.count(kind) + 1),
+    );
+    final flags = auditPhoto(visit, named);
+    final updated = closed.withLatePhoto(
+      kind,
+      flagged: flags.isNotEmpty,
+      hash: meta.hash,
+    );
+    await queue.put(
+      collection: Collections.photos,
+      docId: named.id,
+      merge: false,
+      data: {
+        ...named.toMap(),
+        'flags': [for (final f in flags) f.name],
+        'jpg': base64Encode(jpeg),
+      },
+    );
+    await _saveRecents([
+      for (final r in recents) r.visit.id == visit.id ? updated : r,
+    ]);
+    await queue.put(
+      collection: Collections.visits,
+      docId: visit.id,
+      data: {
+        'sellerId': sellerId,
+        'latePhotos': {
+          for (final k in PhotoKind.values) k.name: updated.lateCounts[k] ?? 0,
+        },
+        'latePhotosFlagged': updated.lateFlagged,
+        'latePhotosAt': meta.addedAt!.toUtc().toIso8601String(),
+      },
+    );
+  }
+
+  @override
+  Future<List<RecentVisit>> recentVisits() async {
+    final raw = await store.value(_recentKey);
+    if (raw == null) return const [];
+    final limit = _now().subtract(AppConfig.latePhotosWindow);
+    try {
+      return [
+        for (final m in jsonDecode(raw) as List)
+          if (RecentVisit.fromMap((m as Map).cast<String, Object?>())
+              case final r
+              when r.visit.sellerId == sellerId &&
+                  r.visit.checkOutAt!.isAfter(limit))
+            r,
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _saveRecents(List<RecentVisit> recents) => store.setValue(
+    _recentKey,
+    jsonEncode([for (final r in recents) r.toMap()]),
+  );
 
   @override
   Future<void> removePhoto(StoredPhoto photo) =>
@@ -344,6 +510,20 @@ class QueueVisitsService implements VisitsService {
       } catch (_) {
         // La visita ya quedó guardada; la actividad se ve en el panel igual.
       }
+    }
+    // Queda anotada unas horas para poder agregarle fotos de galería.
+    if (reason != VisitEndReason.passedBy) {
+      await _saveRecents([
+        RecentVisit(
+          visit: closed,
+          counts: {
+            for (final k in PhotoKind.values)
+              k: named.where((n) => n.$2.kind == k).length,
+          },
+          hashes: {for (final (_, m) in named) ?m.hash},
+        ),
+        ...await recentVisits(),
+      ]);
     }
     await store.setValue(_doneKey(open.id), null);
     await store.setValue(_orderKey(open.id), null);

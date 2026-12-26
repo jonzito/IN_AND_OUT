@@ -45,7 +45,17 @@ class FirestoreVisitsReportRepository implements VisitsReportRepository {
   @override
   Stream<List<AdminVisit>> watchDay(DateTime day) {
     final (from, to) = dayRangeIso(day);
-    return _between(from, to).limit(maxPerDay).snapshots().map(_parse);
+    return _between(from, to).limit(maxPerDay).snapshots().map((snap) {
+      final visits = _parse(snap);
+      for (final v in visits) {
+        // Agregó fotos después de que se abrieron aquí: se vuelven a leer.
+        if (_cachedLate[v.id] case final n? when n != v.latePhotos) {
+          _cache.remove(v.id);
+        }
+        _cachedLate[v.id] = v.latePhotos;
+      }
+      return visits;
+    });
   }
 
   @override
@@ -58,6 +68,7 @@ class FirestoreVisitsReportRepository implements VisitsReportRepository {
   }
 
   // Las fotos pesan (~150 KB): se guardan en memoria al abrirlas.
+  final _cachedLate = <String, int>{};
   final _cache = <String, Future<List<AdminPhoto>>>{};
 
   @override

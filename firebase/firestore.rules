@@ -50,6 +50,18 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys()
         .hasOnly(['receivedAt', 'sentAt']);
     }
+    // Fotos de galería agregadas a una visita ya terminada: en la visita
+    // solo cambia ese resumen (las marcas y horas del cierre no se tocan).
+    function latePhotosOnly() {
+      let d = request.resource.data;
+      return resource.data.status == 'closed'
+        && d.diff(resource.data).affectedKeys()
+             .hasOnly(['latePhotos', 'latePhotosFlagged', 'latePhotosAt', 'receivedAt', 'sentAt'])
+        && d.latePhotos is map
+        && d.latePhotos.keys().hasOnly(['before', 'after'])
+        && d.latePhotosFlagged is int
+        && isIsoTime(d.latePhotosAt);
+    }
     function isIsoTime(v) { return v is string && v.size() >= 20 && v.size() <= 30; }
 
     // Jornadas, paquetes de ruta, visitas, fotos y pedidos: del vendedor que los crea.
@@ -93,7 +105,9 @@ service cloud.firestore {
                            // Paso 8: llegada/salida del GPS y actividades.
                            'arrivedAt', 'leftAt', 'tasksDone', 'tasksPending',
                            // Paso 9: resumen del pedido.
-                           'orderLines', 'orderUnits']))
+                           'orderLines', 'orderUnits',
+                           'latePhotos', 'latePhotosFlagged', 'latePhotosAt']))
+          || latePhotosOnly()
           || isResend()
         );
       // Paso 7: foto (plan gratis: la imagen va en el documento, en base64).

@@ -62,6 +62,20 @@ abstract interface class VisitsService {
     GeoFix? fix,
   );
 
+  /// Agrega una foto de galería a la visita abierta o, con [visitId], a una
+  /// ya terminada (ver [recentVisits]). Solo entra si se tomó entre la
+  /// entrada y la salida del local; si no trae hora entra marcada para que
+  /// la revise el administrador.
+  Future<GalleryPhotoResult> addGalleryPhoto(
+    PhotoKind kind,
+    CapturedPhoto photo, {
+    String? visitId,
+  });
+
+  /// Visitas terminadas a las que aún se les pueden agregar fotos de
+  /// galería, la más reciente primero.
+  Future<List<RecentVisit>> recentVisits();
+
   Future<void> removePhoto(StoredPhoto photo);
 
   /// Lee la imagen guardada (para mostrarla).
@@ -94,6 +108,93 @@ class OpenVisit {
     for (final p in photos)
       if (p.meta.kind == kind) p,
   ];
+}
+
+/// Qué pasó con una foto de galería.
+enum GalleryPhotoResult {
+  added,
+
+  /// Entró, pero no trae hora: el administrador la revisa.
+  addedWithoutTime,
+
+  /// Tomada antes de entrar o después de salir del local: no entró.
+  outsideVisit,
+
+  /// La misma foto ya está en esta visita o en otra: no entró.
+  duplicate,
+
+  /// La visita ya tiene [AppConfig.photosMaxPerKind] fotos de ese tipo.
+  full;
+
+  bool get isAdded => this == added || this == addedWithoutTime;
+}
+
+/// Visita ya terminada que todavía acepta fotos de galería.
+class RecentVisit {
+  const RecentVisit({
+    required this.visit,
+    this.counts = const {},
+    this.lateCounts = const {},
+    this.lateFlagged = 0,
+    this.hashes = const {},
+  });
+
+  final Visit visit;
+
+  /// Fotos por tipo, incluidas las que se agregaron después.
+  final Map<PhotoKind, int> counts;
+
+  /// Solo las que se agregaron después de terminar.
+  final Map<PhotoKind, int> lateCounts;
+
+  /// Cuántas de las agregadas después quedaron marcadas.
+  final int lateFlagged;
+
+  /// Huellas de sus fotos de galería.
+  final Set<String> hashes;
+
+  int count(PhotoKind kind) => counts[kind] ?? 0;
+
+  RecentVisit withLatePhoto(
+    PhotoKind kind, {
+    required bool flagged,
+    String? hash,
+  }) => RecentVisit(
+    visit: visit,
+    counts: {...counts, kind: count(kind) + 1},
+    lateCounts: {...lateCounts, kind: (lateCounts[kind] ?? 0) + 1},
+    lateFlagged: lateFlagged + (flagged ? 1 : 0),
+    hashes: {...hashes, ?hash},
+  );
+
+  Map<String, Object?> toMap() => {
+    'id': visit.id,
+    'visit': visit.toLocalMap(),
+    'counts': _byName(counts),
+    'late': _byName(lateCounts),
+    'lateFlagged': lateFlagged,
+    'hashes': hashes.toList(),
+  };
+
+  factory RecentVisit.fromMap(Map<String, Object?> m) => RecentVisit(
+    visit: Visit.fromLocalMap(
+      m['id'] as String,
+      (m['visit'] as Map).cast<String, Object?>(),
+    ),
+    counts: _byKind(m['counts'] as Map),
+    lateCounts: _byKind(m['late'] as Map),
+    lateFlagged: m['lateFlagged'] as int,
+    hashes: {for (final h in m['hashes'] as List) h as String},
+  );
+
+  static Map<String, int> _byName(Map<PhotoKind, int> m) => {
+    for (final e in m.entries) e.key.name: e.value,
+  };
+
+  static Map<PhotoKind, int> _byKind(Map<Object?, Object?> m) => {
+    for (final k in PhotoKind.values)
+      if (m[k.name] case final int n) k: n,
+  };
 }
 
 /// Foto guardada en el celular mientras la visita está abierta.

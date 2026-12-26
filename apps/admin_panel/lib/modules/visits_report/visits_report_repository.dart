@@ -21,6 +21,8 @@ class AdminVisit {
   const AdminVisit({
     required this.visit,
     this.photoCounts = const {},
+    this.latePhotoCounts = const {},
+    this.latePhotosFlagged = 0,
     this.flags = const [],
     this.tasksDone = const [],
     this.tasksPending = const [],
@@ -39,14 +41,15 @@ class AdminVisit {
     List<String> strings(Object? v) => [
       for (final x in (v as List? ?? const [])) '$x',
     ];
-    final photos = m['photos'];
+    Map<String, int> counts(Object? v) => {
+      if (v is Map)
+        for (final e in v.entries) '${e.key}': (e.value as num?)?.toInt() ?? 0,
+    };
     return AdminVisit(
       visit: Visit.fromLocalMap(id, m),
-      photoCounts: {
-        if (photos is Map)
-          for (final e in photos.entries)
-            '${e.key}': (e.value as num?)?.toInt() ?? 0,
-      },
+      photoCounts: counts(m['photos']),
+      latePhotoCounts: counts(m['latePhotos']),
+      latePhotosFlagged: (m['latePhotosFlagged'] as num?)?.toInt() ?? 0,
       flags: [
         for (final f in strings(m['flags']))
           ?VisitFlag.values.where((v) => v.name == f).firstOrNull,
@@ -64,6 +67,10 @@ class AdminVisit {
 
   /// Fotos por tipo (`before` / `after`).
   final Map<String, int> photoCounts;
+
+  /// Fotos de galería que agregó después de terminar la visita.
+  final Map<String, int> latePhotoCounts;
+  final int latePhotosFlagged;
   final List<VisitFlag> flags;
   final List<String> tasksDone;
   final List<String> tasksPending;
@@ -74,8 +81,26 @@ class AdminVisit {
 
   String get id => visit.id;
   bool get isOpen => visit.isOpen;
-  int get before => photoCounts['before'] ?? 0;
-  int get after => photoCounts['after'] ?? 0;
+  int get before => _photos('before');
+  int get after => _photos('after');
+  int get latePhotos => latePhotoCounts.values.fold(0, (a, b) => a + b);
+
+  int _photos(String kind) =>
+      (photoCounts[kind] ?? 0) + (latePhotoCounts[kind] ?? 0);
+
+  /// Marcas al día: las fotos agregadas después pueden completar las que
+  /// faltaban o traer marcas nuevas.
+  List<VisitFlag> get currentFlags {
+    final complete =
+        before >= AppConfig.photosMinPerKind &&
+        after >= AppConfig.photosMinPerKind;
+    return [
+      for (final f in flags)
+        if (f != VisitFlag.missingPhotos || !complete) f,
+      if (latePhotosFlagged > 0 && !flags.contains(VisitFlag.photoFlags))
+        VisitFlag.photoFlags,
+    ];
+  }
 
   /// Solo pasó por ahí (la app abrió la visita sola y no hizo nada).
   bool get passedBy => visit.endReason == VisitEndReason.passedBy;
@@ -102,7 +127,7 @@ class AdminVisit {
 
   /// Marcas para el panel ("sabidos").
   List<String> get flagLabels => [
-    for (final f in flags) f.label,
+    for (final f in currentFlags) f.label,
     if (clockSkew) 'Hora del celular cambiada al enviar',
   ];
 

@@ -21,3 +21,25 @@ Cada foto guarda: hora de toma (`capturedAt`), hora interna de la cámara
 recibir (`receivedAt`). Nada se bloquea: las fotos y la visita llevan una
 lista `flags` con lo que no cuadra (ver `PhotoFlag` y `VisitFlag`). Los
 márgenes están en `AppConfig` (sección "Paso 7").
+
+## Fotos de galería
+
+En muchos locales no dejan tomar fotos con calma: el vendedor las toma con la
+cámara del celular y las sube después, durante la visita o hasta 48 horas
+después de terminarla (`AppConfig.latePhotosWindow`, pantalla
+`late_photos_page.dart`).
+
+- **Hora**: solo entra si se tomó entre la entrada y la salida del local, con
+  2 minutos de margen (`PhotoWindow`). La salida es la del GPS; si no la hubo,
+  la hora en que terminó la visita.
+- **Ubicación**: la que trae la foto; si no trae, el punto de la ruta a esa
+  hora (`positionAt`). Si queda lejos del local entra marcada.
+- **Sin hora** (WhatsApp, capturas): entra marcada `noTime` para revisarla.
+- **Repetidas**: se comparan por la huella del archivo con las de esa visita y
+  las de las últimas 48 horas.
+- Los datos internos de una foto se pueden alterar: es un buen control, no una
+  garantía.
+
+Las fotos agregadas a una visita terminada solo cambian en ella
+`latePhotos`, `latePhotosFlagged` y `latePhotosAt` (reglas:
+`latePhotosOnly`).

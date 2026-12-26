@@ -37,9 +37,22 @@ CompressedPhoto compressPhotoSync(
   if (decoded == null) {
     throw const FormatException('El archivo no es una foto');
   }
-  final exifAt = exifDateTime(decoded.exif);
-  var image = img.bakeOrientation(decoded);
-  image = _fit(image, maxSide);
+  return encodeWithin(
+    _fit(img.bakeOrientation(decoded), maxSide),
+    exifAt: exifDateTime(decoded.exif),
+    targetBytes: targetBytes,
+    maxBytes: maxBytes,
+  );
+}
+
+/// Guarda como JPG una imagen ya girada y reducida, bajando la calidad hasta
+/// llegar a [targetBytes].
+CompressedPhoto encodeWithin(
+  img.Image image, {
+  DateTime? exifAt,
+  int targetBytes = AppConfig.photoTargetBytes,
+  int maxBytes = AppConfig.photoMaxBytes,
+}) {
   image.exif = img.ExifData();
 
   Uint8List out = img.encodeJpg(image, quality: 80);

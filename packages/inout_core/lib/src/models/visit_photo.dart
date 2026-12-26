@@ -23,6 +23,11 @@ class VisitPhoto {
     this.width,
     this.height,
     this.bytes,
+    this.fromGallery = false,
+    this.addedAt,
+    this.noTime = false,
+    this.fixFromRoute = false,
+    this.hash,
   });
 
   final String id;
@@ -41,6 +46,23 @@ class VisitPhoto {
   /// Tamaño del JPG comprimido.
   final int? bytes;
 
+  /// La eligió de la galería (no la tomó con la cámara de la app). En ese
+  /// caso [capturedAt] es la hora guardada dentro de la foto.
+  final bool fromGallery;
+
+  /// Hora del celular al agregarla (solo galería).
+  final DateTime? addedAt;
+
+  /// La foto de galería no trae hora (WhatsApp, capturas): [capturedAt] es
+  /// solo la hora en que se agregó y el administrador debe revisarla.
+  final bool noTime;
+
+  /// [fix] no venía en la foto: es el punto de la ruta a esa hora.
+  final bool fixFromRoute;
+
+  /// Huella del archivo original (solo galería), para no repetir fotos.
+  final String? hash;
+
   /// Id del documento: `<visita>_<before|after>_<n>` (n desde 1).
   static String idFor(String visitId, PhotoKind kind, int n) =>
       '${visitId}_${kind.name}_$n';
@@ -57,6 +79,11 @@ class VisitPhoto {
     width: width,
     height: height,
     bytes: bytes,
+    fromGallery: fromGallery,
+    addedAt: addedAt,
+    noTime: noTime,
+    fixFromRoute: fixFromRoute,
+    hash: hash,
   );
 
   Map<String, Object?> toMap() => {
@@ -70,6 +97,11 @@ class VisitPhoto {
     if (width != null) 'w': width,
     if (height != null) 'h': height,
     if (bytes != null) 'bytes': bytes,
+    if (fromGallery) 'source': 'gallery',
+    if (addedAt != null) 'addedAt': addedAt!.toUtc().toIso8601String(),
+    if (noTime) 'noTime': true,
+    if (fixFromRoute) 'locFrom': 'route',
+    if (hash != null) 'hash': hash,
   };
 
   factory VisitPhoto.fromMap(String id, Map<String, Object?> m) {
@@ -88,6 +120,13 @@ class VisitPhoto {
       width: (m['w'] as num?)?.toInt(),
       height: (m['h'] as num?)?.toInt(),
       bytes: (m['bytes'] as num?)?.toInt(),
+      fromGallery: m['source'] == 'gallery',
+      addedAt: m['addedAt'] == null
+          ? null
+          : DateTime.parse(m['addedAt'] as String),
+      noTime: m['noTime'] == true,
+      fixFromRoute: m['locFrom'] == 'route',
+      hash: m['hash'] as String?,
     );
   }
 }
