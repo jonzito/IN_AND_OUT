@@ -229,7 +229,7 @@ void main() {
     await wide(tester);
     await tester.pumpWidget(AdminPanelApp(services: fakeServices()));
     await tester.pumpAndSettle();
-    expect(adminDestinations.length, 9);
+    expect(adminDestinations.length, 10);
     await tester.tap(find.text('Ahora'));
     await tester.pumpAndSettle();
     expect(find.textContaining('con jornada abierta'), findsOneWidget);

@@ -45,5 +45,10 @@ const adminModules = <(String, String)>[
     'Paso 10b: "Ahora": última posición de cada vendedor, quién tiene la '
         'jornada abierta, hace cuánto se le vio y su batería. (Hecho)',
   ),
+  (
+    'events',
+    'Panel de eventos: jornadas, entradas, salidas, fotos, actividades, '
+        'pedidos y locales nuevos, agrupados como se quiera. (Hecho)',
+  ),
   ('forms_builder', 'Crear formularios nuevos (fase 2).'),
 ];

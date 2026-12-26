@@ -1,6 +1,8 @@
 import 'auth/admin_auth.dart';
 import 'auth/firebase_admin_auth.dart';
 import 'common/map_tiles.dart';
+import 'events/events.dart';
+import 'events/firestore_events_source.dart';
 import 'live_map/firestore_live_repository.dart';
 import 'live_map/live_repository.dart';
 import 'orders_admin/firestore_orders_admin_repository.dart';
@@ -35,6 +37,7 @@ class AdminServices {
     required this.plannedRoutes,
     required this.stats,
     required this.live,
+    required this.events,
     this.mapTiles,
   });
 
@@ -52,6 +55,7 @@ class AdminServices {
       plannedRoutes: planned,
       stats: FirestoreStatsSource(visits: visits, planned: planned),
       live: FirestoreLiveRepository(),
+      events: FirestoreEventsSource(),
       // Proveedor del mapa: cambiar SOLO esta línea para usar otro.
       mapTiles: MapTiles.openStreetMap,
     );
@@ -81,6 +85,9 @@ class AdminServices {
 
   /// Paso 10b: última posición de cada vendedor ("Ahora").
   final LiveRepository live;
+
+  /// Panel de eventos: movimientos de todos los vendedores.
+  final EventsSource events;
 
   /// Imágenes del mapa (null = sin fondo, para las pruebas).
   final MapTiles? mapTiles;

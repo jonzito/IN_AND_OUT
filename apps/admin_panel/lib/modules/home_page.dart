@@ -4,6 +4,7 @@ import 'package:inout_core/inout_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'admin_services.dart';
+import 'events/events_page.dart';
 import 'live_map/live_map_page.dart';
 import 'orders_admin/orders_admin_page.dart';
 import 'places_admin/places_admin_page.dart';
@@ -80,6 +81,7 @@ const adminDestinations = [
   (Icons.alt_route_outlined, Icons.alt_route, 'Planificar'),
   (Icons.insights_outlined, Icons.insights, 'Estadísticas'),
   (Icons.my_location_outlined, Icons.my_location, 'Ahora'),
+  (Icons.history_outlined, Icons.history, 'Eventos'),
   (Icons.group_outlined, Icons.group, 'Usuarios'),
 ];
 
@@ -173,6 +175,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
             5 => PlannedRoutesPage(services: services, data: data),
             6 => StatsPage(services: services, data: data),
             7 => LiveMapPage(services: services, data: data),
+            8 => EventsPage(services: services, data: data),
             _ => UsersAdminPage(services: services, data: data),
           };
     return Scaffold(
@@ -199,7 +202,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       body: wide
           ? Row(
               children: [
-                // 9 módulos: si la ventana es baja, el menú se desplaza.
+                // 10 módulos: si la ventana es baja, el menú se desplaza.
                 LayoutBuilder(
                   builder: (context, box) => SingleChildScrollView(
                     child: ConstrainedBox(

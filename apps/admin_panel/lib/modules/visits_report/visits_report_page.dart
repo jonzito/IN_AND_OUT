@@ -145,11 +145,15 @@ class VisitCard extends StatelessWidget {
     required this.item,
     required this.data,
     required this.services,
+    this.initiallyExpanded = false,
   });
 
   final AdminVisit item;
   final AdminData data;
   final AdminServices services;
+
+  /// Abierta desde el inicio (la usa el panel de eventos).
+  final bool initiallyExpanded;
 
   String _taskTitle(String id) {
     for (final t in data.tasks) {
@@ -167,6 +171,7 @@ class VisitCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ExpansionTile(
+        initiallyExpanded: initiallyExpanded,
         leading: Icon(
           item.isOpen
               ? Icons.timelapse
