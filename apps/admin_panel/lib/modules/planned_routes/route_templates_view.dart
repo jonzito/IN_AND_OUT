@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../admin_services.dart';
 import '../common/day_bar.dart';
 import '../home_page.dart';
+import 'planned_uses_view.dart';
 import 'stops_editor.dart';
 
 /// Paso 10b: rutas guardadas con nombre ("Pedro – Lunes Norte"). Cada
@@ -46,10 +47,48 @@ class _RouteTemplatesViewState extends State<RouteTemplatesView> {
   bool _saving = false;
   String _query = '';
 
+  // Rutas de un día concreto de las próximas semanas (de todos), para no
+  // repetir locales.
+  static const _weeksAhead = 4;
+  late final DateTime _today;
+  List<PlannedRoute>? _dayRoutes; // null = aún no se leen
+  bool _dayRoutesFailed = false;
+
   @override
   void initState() {
     super.initState();
-    _start = RouteTemplate.mondayOf(widget.now ?? DateTime.now());
+    _today = dayOf(widget.now ?? DateTime.now());
+    _start = RouteTemplate.mondayOf(_today);
+    unawaited(_loadDayRoutes());
+  }
+
+  DateTime get _lastDay =>
+      DateTime(_today.year, _today.month, _today.day + _weeksAhead * 7 - 1);
+
+  Future<void> _loadDayRoutes() async {
+    if (_dayRoutesFailed) setState(() => _dayRoutesFailed = false);
+    try {
+      final all = await widget.services.plannedRoutes.range(_today, _lastDay);
+      if (mounted) setState(() => _dayRoutes = all);
+    } catch (_) {
+      if (mounted) setState(() => _dayRoutesFailed = true);
+    }
+  }
+
+  /// Locales que ya están en otra ruta (guardada o de un día próximo).
+  Map<String, String> get _planned {
+    final uses = plannedUsesForTemplate(
+      draft: _draft,
+      dayRoutes: _dayRoutes ?? const [],
+      templates: widget.data.templates,
+      sellerIds: [for (final u in widget.data.sellers) u.id],
+      from: _today,
+      to: _lastDay,
+    );
+    return {
+      for (final e in uses.entries)
+        e.key: plannedUsesLabel(widget.data, e.value),
+    };
   }
 
   @override
@@ -157,6 +196,9 @@ class _RouteTemplatesViewState extends State<RouteTemplatesView> {
       _toast('Máximo ${AppConfig.plannedRouteMaxStops} locales.');
     } else {
       _change(() => _stops.add(PlannedStop.fromPlace(p)));
+      if (_planned[p.id] case final label?) {
+        _toast('Ojo: ${p.name} ya está planificado · $label');
+      }
     }
   }
 
@@ -429,6 +471,7 @@ class _RouteTemplatesViewState extends State<RouteTemplatesView> {
         ],
       );
     }
+    final planned = _planned;
     final editor = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -463,6 +506,7 @@ class _RouteTemplatesViewState extends State<RouteTemplatesView> {
             stops: _stops,
             note: _note,
             places: widget.data.places,
+            planned: planned,
             query: _query,
             onQuery: (q) => setState(() => _query = q),
             onToggle: _toggle,
@@ -484,12 +528,32 @@ class _RouteTemplatesViewState extends State<RouteTemplatesView> {
         if (wide) ...[
           const VerticalDivider(width: 1),
           Expanded(
-            child: PlanMap(
-              key: ValueKey('map-$_id'),
-              places: widget.data.places,
-              stops: _stops,
-              onToggle: _toggle,
-              tiles: widget.services.mapTiles,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PlannedLegend(
+                  places: widget.data.places,
+                  stops: _stops,
+                  planned: planned,
+                  loading: _dayRoutes == null,
+                  failed: _dayRoutesFailed,
+                  onRetry: () => unawaited(_loadDayRoutes()),
+                  scope: const Text(
+                    'Se revisan las otras rutas guardadas activas y las rutas '
+                    'de un día de las próximas $_weeksAhead semanas.',
+                  ),
+                ),
+                Expanded(
+                  child: PlanMap(
+                    key: ValueKey('map-$_id'),
+                    places: widget.data.places,
+                    stops: _stops,
+                    planned: planned,
+                    onToggle: _toggle,
+                    tiles: widget.services.mapTiles,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

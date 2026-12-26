@@ -40,6 +40,7 @@ class MapPin extends StatelessWidget {
     this.tooltip,
     this.onTap,
     this.badge = 0,
+    this.border = Colors.white,
   });
 
   final Color color;
@@ -50,6 +51,7 @@ class MapPin extends StatelessWidget {
 
   /// Número de locales pegados en ese punto (se muestra si es más de 1).
   final int badge;
+  final Color border;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +59,10 @@ class MapPin extends StatelessWidget {
       decoration: BoxDecoration(
         color: color,
         shape: BoxShape.circle,
-        border: Border.all(color: Colors.white, width: 2),
+        border: Border.all(
+          color: border,
+          width: border == Colors.white ? 2 : 4,
+        ),
         boxShadow: const [BoxShadow(blurRadius: 3, color: Colors.black26)],
       ),
       alignment: Alignment.center,

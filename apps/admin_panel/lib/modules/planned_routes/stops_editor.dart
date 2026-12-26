@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart' as ll;
 import 'package:material_ui/material_ui.dart';
 
 import '../common/map_tiles.dart';
+import 'planned_uses_view.dart';
 
 /// Lista de locales en orden (buscar, agregar, quitar, arrastrar, ordenar
 /// automáticamente). La usan la ruta del día y las rutas guardadas.
@@ -23,6 +24,7 @@ class StopsEditor extends StatelessWidget {
     required this.onRemove,
     this.onAutoOrder,
     this.top = const [],
+    this.planned = const {},
   });
 
   final List<PlannedStop> stops;
@@ -40,6 +42,26 @@ class StopsEditor extends StatelessWidget {
 
   /// Campos extra arriba (nombre y programación de una ruta guardada).
   final List<Widget> top;
+
+  /// Locales que ya están en otras rutas (id -> "Juanita: Lun 14/12").
+  final Map<String, String> planned;
+
+  /// "Ya planificado · Juanita: Lun 14/12", o null si no está en otra ruta.
+  Widget? _plannedNote(String placeId, {String? before}) {
+    final label = planned[placeId];
+    if (label == null) return null;
+    return Text.rich(
+      TextSpan(
+        children: [
+          if (before != null) TextSpan(text: '$before\n'),
+          TextSpan(
+            text: 'Ya planificado · $label',
+            style: TextStyle(color: PlanColors.planned),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +102,7 @@ class StopsEditor extends StatelessWidget {
             ListTile(
               dense: true,
               title: Text(p.name),
-              subtitle: Text(p.ruc),
+              subtitle: _plannedNote(p.id, before: p.ruc) ?? Text(p.ruc),
               trailing: const Icon(Icons.add),
               onTap: () => onToggle(p),
             ),
@@ -117,6 +139,7 @@ class StopsEditor extends StatelessWidget {
               dense: true,
               leading: CircleAvatar(radius: 14, child: Text('${i + 1}')),
               title: Text(stops[i].name),
+              subtitle: _plannedNote(stops[i].placeId),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -146,12 +169,16 @@ class PlanMap extends StatelessWidget {
     required this.stops,
     required this.onToggle,
     required this.tiles,
+    this.planned = const {},
   });
 
   final List<Place> places;
   final List<PlannedStop> stops;
   final ValueChanged<Place> onToggle;
   final MapTiles? tiles;
+
+  /// Locales que ya están en otras rutas (id -> "Juanita: Lun 14/12").
+  final Map<String, String> planned;
 
   /// Un local solo: se agrega o se quita. Varios pegados: se elige de una
   /// lista (para no tocar el equivocado).
@@ -175,7 +202,8 @@ class PlanMap extends StatelessWidget {
                     title: Text(g.name),
                     subtitle: Text(
                       '${g.ruc} · a '
-                      '${distanceMeters(g.position, p.position).round()} m',
+                      '${distanceMeters(g.position, p.position).round()} m'
+                      '${planned[g.id] == null ? '' : '\nYa planificado · ${planned[g.id]}'}',
                     ),
                     onChanged: (_) {
                       onToggle(g);
@@ -233,10 +261,13 @@ class PlanMap extends StatelessWidget {
           ),
         MarkerLayer(
           markers: [
-            // Los de la ruta van encima (se dibujan al final).
+            // Los de la ruta van encima (se dibujan al final) y los ya
+            // planificados, debajo de los libres.
             for (final p in [
               for (final p in places)
-                if (!order.containsKey(p.id)) p,
+                if (!order.containsKey(p.id) && planned.containsKey(p.id)) p,
+              for (final p in places)
+                if (!order.containsKey(p.id) && !planned.containsKey(p.id)) p,
               for (final p in places)
                 if (order.containsKey(p.id)) p,
             ])
@@ -246,12 +277,22 @@ class PlanMap extends StatelessWidget {
                 height: 32,
                 child: MapPin(
                   color: order.containsKey(p.id)
-                      ? Colors.deepOrange
-                      : Colors.blue.shade700,
+                      ? PlanColors.inRoute
+                      : planned.containsKey(p.id)
+                      ? PlanColors.planned
+                      : PlanColors.free,
+                  // En esta ruta Y en otra: naranja con borde morado.
+                  border: order.containsKey(p.id) && planned.containsKey(p.id)
+                      ? PlanColors.planned
+                      : Colors.white,
                   label: order[p.id]?.toString(),
-                  icon: Icons.storefront,
+                  icon: planned.containsKey(p.id)
+                      ? Icons.check
+                      : Icons.storefront,
                   badge: placesNear(p, places).length,
-                  tooltip: p.name,
+                  tooltip: planned[p.id] == null
+                      ? p.name
+                      : '${p.name}\nYa planificado · ${planned[p.id]}',
                   onTap: () => _tap(context, p),
                 ),
               ),

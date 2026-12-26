@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../admin_services.dart';
 import '../common/day_bar.dart';
 import '../home_page.dart';
+import 'planned_uses_view.dart';
 import 'route_templates_view.dart';
 import 'stops_editor.dart';
 
@@ -107,6 +108,12 @@ class _DayPlannerState extends State<DayPlanner> {
   String _query = '';
   StreamSubscription<PlannedRoute?>? _sub;
 
+  // Rutas de todos en los días que se revisan, para no repetir locales.
+  PlannedWindow _window = PlannedWindow.week;
+  List<PlannedRoute>? _others; // null = aún no se leen
+  (DateTime, DateTime)? _othersRange;
+  bool _othersFailed = false;
+
   @override
   void initState() {
     super.initState();
@@ -137,6 +144,7 @@ class _DayPlannerState extends State<DayPlanner> {
       _note.text = '';
     });
     if (seller == null) return;
+    unawaited(_loadOthers());
     _sub = widget.services.plannedRoutes.watch(seller, _day).listen((r) {
       final programmed = templatesOn(widget.data.templates, seller, _day);
       setState(() {
@@ -153,6 +161,42 @@ class _DayPlannerState extends State<DayPlanner> {
         }
       });
     }, onError: (Object e) => _toast('No se pudo leer la ruta: $e'));
+  }
+
+  Future<void> _loadOthers() async {
+    final range = _window.around(_day);
+    setState(() {
+      // Mismos días: se deja lo que ya se veía mientras se vuelve a leer.
+      if (range != _othersRange) _others = null;
+      _othersRange = range;
+      _othersFailed = false;
+    });
+    try {
+      final all = await widget.services.plannedRoutes.range(range.$1, range.$2);
+      if (!mounted || range != _othersRange) return;
+      setState(() => _others = all);
+    } catch (_) {
+      if (!mounted || range != _othersRange) return;
+      setState(() => _othersFailed = true);
+    }
+  }
+
+  /// Locales que ya están en otra ruta en los días revisados.
+  Map<String, String> get _planned {
+    final (from, to) = _window.around(_day);
+    final uses = plannedUsesBetween(
+      dayRoutes: _others ?? const [],
+      templates: widget.data.templates,
+      sellerIds: [for (final u in widget.data.sellers) u.id],
+      from: from,
+      to: to,
+      exceptSellerId: _seller,
+      exceptDay: _day,
+    );
+    return {
+      for (final e in uses.entries)
+        e.key: plannedUsesLabel(widget.data, e.value),
+    };
   }
 
   Future<bool> _confirmDiscard() async {
@@ -197,6 +241,9 @@ class _DayPlannerState extends State<DayPlanner> {
       _toast('Máximo ${AppConfig.plannedRouteMaxStops} locales por día.');
     } else {
       _change(() => _stops.add(PlannedStop.fromPlace(p)));
+      if (_planned[p.id] case final label?) {
+        _toast('Ojo: ${p.name} ya está planificado · $label');
+      }
     }
   }
 
@@ -288,6 +335,7 @@ class _DayPlannerState extends State<DayPlanner> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 1100;
+    final planned = _planned;
     final editor = _seller == null
         ? const Center(child: Text('No hay vendedores activos.'))
         : !_loaded
@@ -296,6 +344,7 @@ class _DayPlannerState extends State<DayPlanner> {
             stops: _stops,
             note: _note,
             places: widget.data.places,
+            planned: planned,
             query: _query,
             onQuery: (q) => setState(() => _query = q),
             onToggle: _toggle,
@@ -320,12 +369,41 @@ class _DayPlannerState extends State<DayPlanner> {
                 ),
             ],
           );
-    final map = PlanMap(
-      key: ValueKey('$_seller-$_day'),
-      places: widget.data.places,
-      stops: _stops,
-      onToggle: _toggle,
-      tiles: widget.services.mapTiles,
+    final map = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PlannedLegend(
+          places: widget.data.places,
+          stops: _stops,
+          planned: planned,
+          loading: _others == null,
+          failed: _othersFailed,
+          onRetry: () => unawaited(_loadOthers()),
+          scope: DropdownButton<PlannedWindow>(
+            value: _window,
+            isDense: true,
+            items: [
+              for (final w in PlannedWindow.values)
+                DropdownMenuItem(value: w, child: Text('Revisar: ${w.label}')),
+            ],
+            onChanged: (w) {
+              if (w == null) return;
+              _window = w;
+              unawaited(_loadOthers());
+            },
+          ),
+        ),
+        Expanded(
+          child: PlanMap(
+            key: ValueKey('$_seller-$_day'),
+            places: widget.data.places,
+            stops: _stops,
+            planned: planned,
+            onToggle: _toggle,
+            tiles: widget.services.mapTiles,
+          ),
+        ),
+      ],
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

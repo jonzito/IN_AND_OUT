@@ -20,5 +20,17 @@ Paso 10b:
   guardada que toca ese día.
 - **Ordenar automáticamente**: `shortestOrder` (vecino más cercano + 2-opt,
   en línea recta; el primer local queda fijo).
-- Mapa: pines grandes; azul = no está en la ruta, naranja con número = en
-  la ruta. Al tocar un punto con locales pegados (25 m) sale la lista.
+- Mapa: pines grandes; azul = libre, morado = ya está en otra ruta, naranja
+  con número = en esta ruta (borde morado = también en otra). Al tocar un punto con locales pegados (25 m) sale la lista.
+
+No repetir locales:
+
+- Al armar una ruta (de un día o guardada), los locales que ya están en otra
+  salen en **morado con ✓**, con el vendedor y el día al pasar el mouse, en la
+  búsqueda y en la lista. No se bloquea: se puede repetir a propósito.
+- Ruta de un día: se revisa ese día, esa semana (por defecto) o tres semanas.
+  Vale la ruta real de cada día (la propia o la guardada programada).
+- Ruta guardada: se revisan las otras guardadas activas y programadas, y las
+  rutas de un día de las próximas 4 semanas.
+- Los vendedores desactivados no cuentan. Cálculo en `inout_core`
+  (`plannedUsesBetween`, `plannedUsesForTemplate`).
