@@ -106,6 +106,8 @@ service cloud.firestore {
                            'arrivedAt', 'leftAt', 'tasksDone', 'tasksPending',
                            // Paso 9: resumen del pedido.
                            'orderLines', 'orderUnits',
+                           // Qué formularios tocaban y cómo quedaron.
+                           'forms',
                            'latePhotos', 'latePhotosFlagged', 'latePhotosAt']))
           || latePhotosOnly()
           || isResend()
@@ -266,9 +268,70 @@ service cloud.firestore {
         && (d.get('note', null) == null || (d.note is string && d.note.size() <= 300));
     }
 
+    // Formularios que arma el administrador en el panel. Cada celular baja
+    // los activos y muestra los que tocan en cada visita.
     match /forms/{id} {
       allow read: if isActive();
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 1
+        && request.resource.data.title.size() <= 80
+        && request.resource.data.questions is list
+        && request.resource.data.questions.size() >= 1
+        && request.resource.data.questions.size() <= 40
+        && request.resource.data.sellerIds is list
+        && request.resource.data.placeIds is list
+        && request.resource.data.active is bool;
+    }
+
+    // El id de una visita empieza con el uid de su vendedor: con eso se
+    // comprueba que sea suya sin leerla (hay un tope de lecturas por envío).
+    function ownVisit(visitId) {
+      return visitId is string && visitId.matches('^' + request.auth.uid + '_[0-9]+$');
+    }
+
+    // Respuestas (id = <visita>_<formulario>). Llegan una sola vez, al
+    // terminar la visita, y ya no se editan (salvo reenvío idéntico).
+    match /formAnswers/{id} {
+      allow read: if isAdmin() || (isSeller() && ownsExisting());
+      allow create: if isSeller() && ownsNew()
+        && ownVisit(request.resource.data.visitId)
+        && request.resource.data.formId is string
+        && id == request.resource.data.visitId + '_' + request.resource.data.formId
+        && request.resource.data.answers is list
+        && request.resource.data.answers.size() <= 40
+        && request.resource.data.missing is int
+        && isIsoTime(request.resource.data.visitAt)
+        && isIsoTime(request.resource.data.savedAt)
+        && (!('comment' in request.resource.data)
+            || (request.resource.data.comment is string
+                && request.resource.data.comment.size() <= 1000));
+      allow update: if isSeller() && ownsExisting() && isResend();
+      allow delete: if isAdmin();
+    }
+
+    // Fotos de los formularios: mismo tope que las de la visita.
+    match /formPhotos/{id} {
+      allow read: if isAdmin() || (isSeller() && ownsExisting());
+      allow create: if isSeller() && ownsNew()
+        && ownVisit(request.resource.data.visitId)
+        && request.resource.data.formId is string
+        && request.resource.data.questionId is string
+        && isIsoTime(request.resource.data.capturedAt)
+        && (!('jpg' in request.resource.data) || request.resource.data.jpg.size() <= 700000);
+      allow update: if isSeller() && ownsExisting() && isResend();
+      allow delete: if isAdmin();
+    }
+
+    // Lista de productos. Los vendedores leen `catalog` (código y nombre);
+    // `catalogAdmin` tiene marca, línea y cliente, y es solo del panel.
+    match /catalog/{id} {
+      allow read: if isActive();
       allow write: if isAdmin();
+    }
+    match /catalogAdmin/{id} {
+      allow read, write: if isAdmin();
     }
   }
 }

@@ -23,7 +23,19 @@ abstract final class Collections {
   /// Paso 10b: última posición de cada vendedor (id = uid; se sobrescribe
   /// en cada envío). El mapa "Ahora" del panel lee solo esto.
   static const lastPositions = 'lastPositions';
+
+  /// Formularios que arma el administrador, sus respuestas
+  /// (id = `<visita>_<formulario>`) y sus fotos.
   static const forms = 'forms';
+  static const formAnswers = 'formAnswers';
+  static const formPhotos = 'formPhotos';
+
+  /// Lista de productos en un solo documento ([catalogDoc]): `catalog` es lo
+  /// que ve el vendedor (código y nombre) y `catalogAdmin` la lista completa,
+  /// solo para el administrador.
+  static const catalog = 'catalog';
+  static const catalogAdmin = 'catalogAdmin';
+  static const catalogDoc = 'products';
 }
 
 enum PhotoKind { before, after }

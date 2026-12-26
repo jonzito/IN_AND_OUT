@@ -5,10 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'admin_services.dart';
 import 'events/events_page.dart';
+import 'forms_builder/forms_admin_page.dart';
 import 'live_map/live_map_page.dart';
 import 'orders_admin/orders_admin_page.dart';
 import 'places_admin/places_admin_page.dart';
 import 'planned_routes/planned_routes_page.dart';
+import 'products_admin/products_admin_page.dart';
+import 'progress/progress_page.dart';
 import 'routes_map/routes_map_page.dart';
 import 'stats/stats_page.dart';
 import 'tasks_admin/tasks_admin_page.dart';
@@ -71,12 +74,15 @@ class AdminData {
       tasks.where((t) => !t.task.done && t.task.placeId == placeId).length;
 }
 
-/// Módulos del menú, en orden (el número es la pestaña).
+/// Módulos del menú, en orden.
 const adminDestinations = [
   (Icons.storefront_outlined, Icons.storefront, 'Locales'),
   (Icons.checklist_outlined, Icons.checklist, 'Actividades'),
+  (Icons.assignment_outlined, Icons.assignment, 'Formularios'),
+  (Icons.inventory_2_outlined, Icons.inventory_2, 'Productos'),
   (Icons.receipt_long_outlined, Icons.receipt_long, 'Pedidos'),
   (Icons.fact_check_outlined, Icons.fact_check, 'Visitas'),
+  (Icons.rule_outlined, Icons.rule, 'Avance'),
   (Icons.map_outlined, Icons.map, 'Mapa de rutas'),
   (Icons.alt_route_outlined, Icons.alt_route, 'Planificar'),
   (Icons.insights_outlined, Icons.insights, 'Estadísticas'),
@@ -167,16 +173,19 @@ class _AdminHomePageState extends State<AdminHomePage> {
         ? Center(child: Text(_error!))
         : data == null
         ? const Center(child: CircularProgressIndicator())
-        : switch (_tab) {
-            0 => PlacesAdminPage(services: services, data: data),
-            1 => TasksAdminPage(services: services, data: data),
-            2 => OrdersAdminPage(services: services, data: data),
-            3 => VisitsReportPage(services: services, data: data),
-            4 => RoutesMapPage(services: services, data: data),
-            5 => PlannedRoutesPage(services: services, data: data),
-            6 => StatsPage(services: services, data: data),
-            7 => LiveMapPage(services: services, data: data),
-            8 => EventsPage(services: services, data: data),
+        : switch (adminDestinations[_tab].$3) {
+            'Locales' => PlacesAdminPage(services: services, data: data),
+            'Actividades' => TasksAdminPage(services: services, data: data),
+            'Formularios' => FormsAdminPage(services: services, data: data),
+            'Productos' => ProductsAdminPage(services: services, data: data),
+            'Pedidos' => OrdersAdminPage(services: services, data: data),
+            'Visitas' => VisitsReportPage(services: services, data: data),
+            'Avance' => ProgressPage(services: services, data: data),
+            'Mapa de rutas' => RoutesMapPage(services: services, data: data),
+            'Planificar' => PlannedRoutesPage(services: services, data: data),
+            'Estadísticas' => StatsPage(services: services, data: data),
+            'Ahora' => LiveMapPage(services: services, data: data),
+            'Eventos' => EventsPage(services: services, data: data),
             _ => UsersAdminPage(services: services, data: data),
           };
     return Scaffold(
@@ -215,7 +224,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
       body: wide
           ? Row(
               children: [
-                // 10 módulos: si la ventana es baja, el menú se desplaza.
+                // Son muchos módulos: si la ventana es baja, el menú se desplaza.
                 LayoutBuilder(
                   builder: (context, box) => SingleChildScrollView(
                     child: ConstrainedBox(

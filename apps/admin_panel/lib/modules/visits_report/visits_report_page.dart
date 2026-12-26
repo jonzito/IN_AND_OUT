@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../admin_services.dart';
 import '../common/day_bar.dart';
 import '../home_page.dart';
+import 'visit_answers_view.dart';
 import 'visits_report_repository.dart';
 
 /// Paso 10: todo lo que suben los vendedores en cada visita: llegada y
@@ -192,6 +193,10 @@ class VisitCard extends StatelessWidget {
             if (time != null) formatDuration(time),
             'fotos ${item.before}/${item.after}',
             if (item.orderUnits case final u?) 'pedido $u u.',
+            if (item.forms.isNotEmpty)
+              'formularios '
+                  '${item.forms.where((f) => f.state == FormProgress.complete).length}'
+                  '/${item.forms.length}',
             if (item.passedBy) 'solo pasó',
             if (flags.isNotEmpty) '${flags.length} marca(s)',
           ].join(' · '),
@@ -252,6 +257,12 @@ class VisitCard extends StatelessWidget {
                           ),
                       ],
                     ),
+                  ),
+                if (item.forms.isNotEmpty)
+                  VisitAnswersView(
+                    visitId: item.id,
+                    statuses: item.forms,
+                    services: services,
                   ),
                 const SizedBox(height: 12),
                 if (item.before + item.after > 0)

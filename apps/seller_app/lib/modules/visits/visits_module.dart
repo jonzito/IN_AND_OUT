@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:inout_core/inout_core.dart';
 
+import '../forms/forms_module.dart';
 import '../photos/photos_module.dart';
 
 /// Contrato de visitas (Paso 7): entrar a un local, tomar fotos de antes y
@@ -54,6 +55,23 @@ abstract interface class VisitsService {
 
   /// Paso 9: quita el pedido de la visita abierta (aún no se envió).
   Future<void> removeOrder();
+
+  /// Formularios que tocan en la visita abierta, con lo ya respondido.
+  Future<List<VisitForm>> forms();
+
+  /// Guarda en el celular lo respondido (aunque falten respuestas). Se envía
+  /// al terminar la visita.
+  Future<void> saveForm(CustomForm form, FormValues values, {String? comment});
+
+  /// Guarda la imagen de una foto de formulario. Si es de galería, solo
+  /// entra si se tomó durante la visita; si no entró, la foto es null.
+  Future<(GalleryPhotoResult, FormPhoto?)> addFormPhoto(
+    CapturedPhoto photo, {
+    GeoFix? fix,
+    bool fromGallery = false,
+  });
+  Future<void> removeFormPhoto(String id);
+  Future<Uint8List?> readFormPhoto(String id);
 
   /// Guarda una foto en el celular (aún no se envía: se puede borrar).
   Future<StoredPhoto> addPhoto(

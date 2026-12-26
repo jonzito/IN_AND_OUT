@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:inout_core/inout_core.dart';
 
+import '../forms/forms_module.dart';
 import '../photos/photos_module.dart';
 import '../sync/sync_module.dart';
 import '../tasks/tasks_module.dart';
@@ -17,6 +18,7 @@ class QueueVisitsService implements VisitsService {
     required this.store,
     required this.queue,
     this.taskRepo,
+    this.formsRepo,
     this.route,
     DateTime Function()? clock,
   }) : _now = clock ?? DateTime.now;
@@ -28,6 +30,9 @@ class QueueVisitsService implements VisitsService {
   /// Paso 8: actividades precargadas (null = sin actividades).
   final TasksRepository? taskRepo;
 
+  /// Formularios armados en el panel (null = sin formularios).
+  final FormsRepository? formsRepo;
+
   /// Puntos de la ruta de una jornada, para ubicar las fotos de galería que
   /// no traen ubicación (null = no se busca).
   final Future<List<TrackPoint>> Function(String shiftId)? route;
@@ -37,7 +42,12 @@ class QueueVisitsService implements VisitsService {
   static const _recentKey = 'recentVisits';
   static String _doneKey(String visitId) => 'tasksDone:$visitId';
   static String _orderKey(String visitId) => 'order:$visitId';
+  static String _formsKey(String visitId) => 'forms:$visitId';
   int _seq = 0;
+
+  /// Guardados de formularios en curso: van uno tras otro, para que el último
+  /// cambio sea el que queda, y quien lee espera a que terminen.
+  Future<void>? _formSaves;
 
   @override
   Future<OpenVisit?> current() async {
@@ -150,6 +160,9 @@ class QueueVisitsService implements VisitsService {
       afterPhotos: photos.where((p) => p.meta.kind == PhotoKind.after).length,
       tasks: await _tasksFor(open.placeId),
       doneIds: await _done(open.id),
+      forms: (await _forms(open))
+          .where((f) => f.progress != FormProgress.complete)
+          .length,
     );
   }
 
@@ -204,6 +217,139 @@ class QueueVisitsService implements VisitsService {
   Future<void> removeOrder() async {
     final open = await store.openVisit();
     if (open != null) await store.setValue(_orderKey(open.id), null);
+  }
+
+  // -------------------------------------------------------------------
+  // Formularios.
+  // -------------------------------------------------------------------
+
+  /// Lo respondido en la visita, por id de formulario.
+  Future<Map<String, VisitForm>> _savedForms(String visitId) async {
+    final raw = await store.value(_formsKey(visitId));
+    if (raw == null) return {};
+    return {
+      for (final m in jsonDecode(raw) as List)
+        if (VisitForm.fromMap((m as Map).cast<String, Object?>()) case final f)
+          f.form.id: f,
+    };
+  }
+
+  /// Los que tocan en este local más los que ya empezó, estos últimos con la
+  /// versión del formulario con la que empezó.
+  Future<List<VisitForm>> _forms(Visit visit) async {
+    final saved = await _savedForms(visit.id);
+    var current = const <CustomForm>[];
+    try {
+      current = await formsRepo?.cached() ?? const [];
+    } catch (_) {
+      // Sin copia de formularios no se frena la visita.
+    }
+    return [
+      ...saved.values,
+      for (final f in current)
+        if (!saved.containsKey(f.id) &&
+            f.appliesTo(sellerId: sellerId, placeId: visit.placeId))
+          VisitForm(form: f),
+    ]..sort((a, b) => a.form.title.compareTo(b.form.title));
+  }
+
+  @override
+  Future<List<VisitForm>> forms() async {
+    await _formSaves;
+    final open = await store.openVisit();
+    return open == null ? const [] : _forms(open);
+  }
+
+  @override
+  Future<void> saveForm(CustomForm form, FormValues values, {String? comment}) {
+    final previous = _formSaves;
+    final save = previous == null
+        ? _saveForm(form, values, comment)
+        : previous.then((_) => _saveForm(form, values, comment));
+    _formSaves = save.then((_) {}, onError: (_) {});
+    return save;
+  }
+
+  Future<void> _saveForm(
+    CustomForm form,
+    FormValues values,
+    String? comment,
+  ) async {
+    final open = await _requireOpen();
+    final saved = await _savedForms(open.id);
+    final next = VisitForm(
+      form: form,
+      values: values,
+      comment: comment,
+      savedAt: _now(),
+    );
+    next.isEmpty ? saved.remove(form.id) : saved[form.id] = next;
+    await store.setValue(
+      _formsKey(open.id),
+      saved.isEmpty
+          ? null
+          : jsonEncode([for (final f in saved.values) f.toMap()]),
+    );
+  }
+
+  @override
+  Future<(GalleryPhotoResult, FormPhoto?)> addFormPhoto(
+    CapturedPhoto photo, {
+    GeoFix? fix,
+    bool fromGallery = false,
+  }) async {
+    final visit = await _requireOpen();
+    final takenAt = photo.exifAt;
+    if (fromGallery &&
+        takenAt != null &&
+        !PhotoWindow.of(visit, now: _now()).contains(takenAt)) {
+      return (GalleryPhotoResult.outsideVisit, null);
+    }
+    final noTime = fromGallery && takenAt == null;
+    final at = fromGallery ? takenAt ?? _now() : photo.capturedAt;
+    final added = FormPhoto(
+      id: '${visit.id}_form_${_now().microsecondsSinceEpoch}_${_seq++}',
+      capturedAt: at,
+      fix:
+          fix ??
+          photo.exifFix ??
+          (noTime ? null : await _routeFix(visit.shiftId, at)),
+      fromGallery: fromGallery,
+      noTime: noTime,
+      hash: photo.hash,
+    );
+    await store.writeJpeg(added.id, photo.jpeg);
+    return (
+      noTime ? GalleryPhotoResult.addedWithoutTime : GalleryPhotoResult.added,
+      added,
+    );
+  }
+
+  @override
+  Future<void> removeFormPhoto(String id) => store.removePhoto(id);
+
+  @override
+  Future<Uint8List?> readFormPhoto(String id) => store.readJpeg(id);
+
+  Future<void> _sendFormPhotos(Visit visit, FormAnswer answer) async {
+    for (final a in answer.answers) {
+      for (final p in a.photos) {
+        final jpeg = await store.readJpeg(p.id);
+        await queue.put(
+          collection: Collections.formPhotos,
+          docId: p.id,
+          merge: false,
+          data: {
+            ...p.toMap(),
+            'sellerId': sellerId,
+            'visitId': visit.id,
+            'formId': answer.formId,
+            'questionId': a.id,
+            if (jpeg != null) 'jpg': base64Encode(jpeg) else 'missing': true,
+          },
+        );
+      }
+    }
   }
 
   @override
@@ -425,6 +571,7 @@ class QueueVisitsService implements VisitsService {
     String? comment,
     VisitEndReason reason = VisitEndReason.manual,
   }) async {
+    await _formSaves;
     final open = await _requireOpen();
     final closed = open.close(now: _now(), reason: reason, comment: comment);
     final stored = await store.photos(open.id);
@@ -471,6 +618,23 @@ class QueueVisitsService implements VisitsService {
         },
       );
     }
+    final forms = reason == VisitEndReason.passedBy
+        ? const <VisitForm>[]
+        : await _forms(open);
+    final answers = [
+      for (final f in forms)
+        if (!f.isEmpty)
+          FormAnswer.of(
+            visit: closed,
+            form: f.form,
+            values: f.values,
+            comment: f.comment,
+            savedAt: f.savedAt ?? _now(),
+          ),
+    ];
+    for (final a in answers) {
+      await _sendFormPhotos(closed, a);
+    }
     // Paso 9: el pedido se revisa contra las horas de la visita.
     final order = await _order(open.id);
     final orderFlags = order == null
@@ -492,6 +656,8 @@ class QueueVisitsService implements VisitsService {
         // Resumen del pedido en la visita (el detalle va en `orders`).
         'orderLines': order?.lines.length ?? 0,
         'orderUnits': order?.units ?? 0,
+        if (forms.isNotEmpty)
+          'forms': [for (final f in forms) f.status.toMap()],
       },
     );
     // El pedido va DESPUÉS de la visita: las reglas comprueban que la
@@ -502,6 +668,14 @@ class QueueVisitsService implements VisitsService {
         docId: order.id,
         merge: false,
         data: order.toMap(flags: orderFlags),
+      );
+    }
+    for (final a in answers) {
+      await queue.put(
+        collection: Collections.formAnswers,
+        docId: a.id,
+        merge: false,
+        data: a.toMap(),
       );
     }
     for (final t in tasksDone) {
@@ -527,6 +701,7 @@ class QueueVisitsService implements VisitsService {
     }
     await store.setValue(_doneKey(open.id), null);
     await store.setValue(_orderKey(open.id), null);
+    await store.setValue(_formsKey(open.id), null);
     await store.clear();
     await setPendingKind(null);
     return audit;

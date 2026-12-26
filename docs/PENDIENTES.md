@@ -61,6 +61,8 @@ Estados: ⬜ pendiente · 🔄 en curso · ✅ hecho · 💬 falta que Jon decid
 
 ## Pedidos y catálogo
 
+- ✅ Lista de productos desde Excel (pestaña Productos del panel) y búsqueda
+  por código o nombre en pedidos y formularios. La lista no va en GitHub.
 - ⬜ Catálogo de productos desde el sistema de la empresa (el contrato
   `ProductCatalog` ya está listo; se cambia una línea).
 - ⬜ Precios y totales en dinero; cantidades con decimales (kilos).
@@ -68,7 +70,10 @@ Estados: ⬜ pendiente · 🔄 en curso · ✅ hecho · 💬 falta que Jon decid
 
 ## Fase 2
 
-- ⬜ Formularios y encuestas a medida (`forms_builder`).
+- ✅ Formularios a medida: se arman en el panel (pestaña Formularios) y el
+  vendedor los llena dentro de la visita, también sin internet.
+- ⬜ Formularios: preguntas que dependen de otra respuesta.
+- ⬜ Descargar las fotos de los formularios agrupadas por local o vendedor.
 - ⬜ Perfil "supervisor de zona" (R15).
 - ⬜ Mensajes del panel al vendedor.
 

@@ -7,6 +7,7 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:inout_core/inout_core.dart';
 
 import '../../firebase_options.dart';
+import '../forms/firestore_forms_repository.dart';
 import '../places/firestore_places_repository.dart';
 import '../route_map/route_map_module.dart';
 import '../route_map/sqlite_route_store.dart';
@@ -259,12 +260,19 @@ class TrackingTaskHandler extends TaskHandler {
       final tasks = FirestoreTasksRepository(sellerId: uid, queue: queue);
       // Actividades al día al empezar (si no hay señal, se usa la copia).
       unawaited(tasks.download().then((_) {}, onError: (_) {}));
+      final store = SqliteVisitLocalStore();
       return AutoVisitWatcher(
         visits: QueueVisitsService(
           sellerId: uid,
-          store: SqliteVisitLocalStore(),
+          store: store,
           queue: queue,
           taskRepo: tasks,
+          // Solo la copia guardada, para avisar si al salir falta alguno.
+          formsRepo: FirestoreFormsRepository(
+            sellerId: uid,
+            loadValue: store.value,
+            saveValue: store.setValue,
+          ),
         ),
         places: FirestorePlacesRepository(sellerId: uid, queue: queue),
         notifier: LocalVisitNotifier(),

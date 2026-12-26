@@ -28,6 +28,7 @@ class AdminVisit {
     this.tasksPending = const [],
     this.orderLines,
     this.orderUnits,
+    this.forms = const [],
     this.sentAt,
     this.receivedAt,
   });
@@ -58,6 +59,10 @@ class AdminVisit {
       tasksPending: strings(m['tasksPending']),
       orderLines: (m['orderLines'] as num?)?.toInt(),
       orderUnits: (m['orderUnits'] as num?)?.toInt(),
+      forms: [
+        for (final f in (m['forms'] as List? ?? const []))
+          ?VisitFormStatus.fromMap((f as Map).cast<String, Object?>()),
+      ],
       sentAt: DateTime.tryParse(m['sentAt'] as String? ?? ''),
       receivedAt: receivedAt,
     );
@@ -76,6 +81,9 @@ class AdminVisit {
   final List<String> tasksPending;
   final int? orderLines;
   final int? orderUnits;
+
+  /// Formularios que tocaban en la visita y cómo quedaron.
+  final List<VisitFormStatus> forms;
   final DateTime? sentAt;
   final DateTime? receivedAt;
 

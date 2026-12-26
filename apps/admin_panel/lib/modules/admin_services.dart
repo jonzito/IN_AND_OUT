@@ -1,8 +1,11 @@
 import 'auth/admin_auth.dart';
 import 'auth/firebase_admin_auth.dart';
+import 'common/file_dialogs.dart';
 import 'common/map_tiles.dart';
 import 'events/events.dart';
 import 'events/firestore_events_source.dart';
+import 'forms_builder/firestore_forms_admin_repository.dart';
+import 'forms_builder/forms_admin_repository.dart';
 import 'live_map/firestore_live_repository.dart';
 import 'live_map/live_repository.dart';
 import 'orders_admin/firestore_orders_admin_repository.dart';
@@ -11,6 +14,8 @@ import 'places_admin/firestore_places_admin_repository.dart';
 import 'places_admin/places_admin_repository.dart';
 import 'planned_routes/firestore_planned_routes_repository.dart';
 import 'planned_routes/planned_routes_repository.dart';
+import 'products_admin/firestore_products_admin_repository.dart';
+import 'products_admin/products_admin_repository.dart';
 import 'routes_map/firestore_routes_repository.dart';
 import 'routes_map/routes_repository.dart';
 import 'stats/firestore_stats_source.dart';
@@ -38,6 +43,10 @@ class AdminServices {
     required this.stats,
     required this.live,
     required this.events,
+    required this.products,
+    required this.forms,
+    required this.formAnswers,
+    this.files = const BrowserFileDialogs(),
     this.mapTiles,
   });
 
@@ -56,6 +65,9 @@ class AdminServices {
       stats: FirestoreStatsSource(visits: visits, planned: planned),
       live: FirestoreLiveRepository(),
       events: FirestoreEventsSource(),
+      products: FirestoreProductsAdminRepository(),
+      forms: FirestoreFormsAdminRepository(),
+      formAnswers: FirestoreFormAnswersRepository(),
       // Proveedor del mapa: cambiar SOLO esta línea para usar otro.
       mapTiles: MapTiles.openStreetMap,
     );
@@ -88,6 +100,16 @@ class AdminServices {
 
   /// Panel de eventos: movimientos de todos los vendedores.
   final EventsSource events;
+
+  /// Lista de productos de la empresa.
+  final ProductsAdminRepository products;
+
+  /// Formularios armados aquí y lo que respondieron los vendedores.
+  final FormsAdminRepository forms;
+  final FormAnswersRepository formAnswers;
+
+  /// Subir y descargar archivos de Excel.
+  final FileDialogs files;
 
   /// Imágenes del mapa (null = sin fondo, para las pruebas).
   final MapTiles? mapTiles;

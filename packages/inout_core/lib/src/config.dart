@@ -197,7 +197,7 @@ abstract final class AppConfig {
   static const orderMaxQuantity = 99999;
 
   static const orderCodeMaxLength = 30;
-  static const orderProductMaxLength = 80;
+  static const orderProductMaxLength = 120;
   static const orderCommentMaxLength = 500;
 
   /// Si el GPS vio que el vendedor salió del local y el pedido se guardó
@@ -211,4 +211,24 @@ abstract final class AppConfig {
   /// Paso 10: máximo de locales en una ruta planificada por el
   /// administrador (un día de trabajo).
   static const plannedRouteMaxStops = 40;
+
+  // ---------------------------------------------------------------------
+  // Formularios armados en el panel.
+  // ---------------------------------------------------------------------
+
+  static const formTitleMaxLength = 80;
+  static const formMaxQuestions = 40;
+  static const formLabelMaxLength = 200;
+  static const formMaxOptions = 30;
+
+  /// Respuesta de texto y comentario del formulario.
+  static const formTextMaxLength = 1000;
+
+  /// Fotos por pregunta y productos por pregunta.
+  static const formMaxPhotos = 5;
+  static const formMaxProducts = 50;
+
+  /// Tope de la lista de productos: viaja en un solo documento de Firestore
+  /// (1 lectura por celular), que admite hasta 1 MB.
+  static const catalogMaxItems = 5000;
 }
