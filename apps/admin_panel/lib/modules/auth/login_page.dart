@@ -70,10 +70,15 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Image.asset(
+                      'assets/operfel.png',
+                      height: 88,
+                      semanticLabel: 'Operfel',
+                    ),
                     Text(
-                      'in and out',
+                      'IN AND OUT',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineMedium,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                     Text(
                       'Panel del administrador',

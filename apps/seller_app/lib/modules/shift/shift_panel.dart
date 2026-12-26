@@ -19,7 +19,9 @@ class ShiftPanel extends StatefulWidget {
 class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
   ShiftStatus? _status;
   List<ShiftRequirement> _missing = const [];
+  int _revision = 0;
   bool _busy = false;
+  bool _starting = false;
   String? _message;
   StreamSubscription<ShiftStatus>? _sub;
 
@@ -27,7 +29,11 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _sub = widget.service.watch().listen((s) => setState(() => _status = s));
+    _sub = widget.service.watch().listen((s) {
+      if (!mounted) return;
+      _revision++;
+      setState(() => _status = s);
+    });
     unawaited(_refresh());
   }
 
@@ -46,11 +52,12 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
 
   Future<void> _refresh() async {
     try {
+      final revision = ++_revision;
       final status = await widget.service.load();
       final missing = status.isActive
           ? const <ShiftRequirement>[]
           : await widget.service.missingRequirements();
-      if (!mounted) return;
+      if (!mounted || revision != _revision) return;
       setState(() {
         _status = status;
         _missing = missing;
@@ -60,9 +67,15 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _run(Future<String?> Function() action) async {
+  Future<void> _run(
+    Future<String?> Function() action, {
+    bool starting = false,
+  }) async {
+    if (_busy) return;
+    _revision++;
     setState(() {
       _busy = true;
+      _starting = starting;
       _message = null;
     });
     try {
@@ -71,17 +84,24 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted) setState(() => _message = 'Error: $e');
     } finally {
-      if (mounted) setState(() => _busy = false);
-      await _refresh();
+      if (mounted) await _refresh();
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _starting = false;
+        });
+      }
     }
   }
 
   Future<void> _start() => _run(() async {
     await widget.service.start();
     return 'Jornada iniciada. Puedes cerrar la app: el GPS sigue.';
-  });
+  }, starting: true);
 
   Future<void> _end() async {
+    final shift = _status?.shift;
+    if (shift == null || _busy) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -102,7 +122,7 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted || _status?.shift?.id != shift.id) return;
     await _run(() async {
       final pending = await widget.service.end();
       return pending == 0
@@ -131,29 +151,53 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
       );
     }
     final shift = status.shift;
+    Widget line(IconData icon, Widget label) => Row(
+      children: [
+        Icon(icon, size: 20, color: theme.colorScheme.primary),
+        const SizedBox(width: 10),
+        Expanded(child: label),
+      ],
+    );
     return Card(
+      color: shift == null ? null : theme.colorScheme.primaryContainer,
       margin: const EdgeInsets.all(16),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              shift == null
-                  ? 'Jornada no iniciada'
-                  : 'Jornada activa desde ${_hhmm(shift.startedAt)}',
-              style: theme.textTheme.titleLarge,
+            line(
+              Icons.schedule,
+              Text(
+                shift == null
+                    ? 'Jornada no iniciada'
+                    : 'Jornada activa desde ${_hhmm(shift.startedAt)}',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: shift == null
+                      ? null
+                      : theme.colorScheme.onPrimaryContainer,
+                ),
+              ),
             ),
             if (shift != null) ...[
               const SizedBox(height: 4),
-              Text('Cierre automático: ${_hhmm(shift.autoCloseAt)}'),
+              line(
+                Icons.calendar_today_outlined,
+                Text('Cierre automático: ${_hhmm(shift.autoCloseAt)}'),
+              ),
               const SizedBox(height: 8),
-              Text('Último GPS: ${_pointText(status.lastPoint)}'),
+              line(
+                Icons.location_on_outlined,
+                Text('Último GPS: ${_pointText(status.lastPoint)}'),
+              ),
             ],
             const SizedBox(height: 4),
-            Text(
-              'Por enviar: ${status.pending}'
-              '${status.lastSyncOk != null ? ' · último envío ${_hhmm(status.lastSyncOk!)}' : ''}',
+            line(
+              Icons.file_upload_outlined,
+              Text(
+                'Por enviar: ${status.pending}'
+                '${status.lastSyncOk != null ? ' · último envío ${_hhmm(status.lastSyncOk!)}' : ''}',
+              ),
             ),
             if (status.lastError != null)
               Text(
@@ -180,7 +224,8 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
                 label: Text(_missing.first.label),
               ),
             ],
-            const SizedBox(height: 12),
+            if (shift != null || _missing.isEmpty || status.pending > 0)
+              const Divider(height: 20),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -189,10 +234,17 @@ class _ShiftPanelState extends State<ShiftPanel> with WidgetsBindingObserver {
                   FilledButton.icon(
                     onPressed: _busy ? null : _start,
                     icon: const Icon(Icons.play_arrow),
-                    label: const Text('Iniciar jornada'),
-                  )
-                else
+                    label: Text(
+                      _starting ? 'Iniciando jornada…' : 'Iniciar jornada',
+                    ),
+                  ),
+                if (shift != null)
                   FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 48),
+                      backgroundColor: theme.colorScheme.errorContainer,
+                      foregroundColor: theme.colorScheme.onErrorContainer,
+                    ),
                     onPressed: _busy ? null : _end,
                     icon: const Icon(Icons.stop),
                     label: const Text('Terminar jornada'),

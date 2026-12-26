@@ -150,6 +150,38 @@ class FirestorePlacesRepository implements PlacesRepository {
     }
   }
 
+  @override
+  Future<Uint8List?> facadeById(String id) async {
+    // Las paradas no incluyen la versión de la fachada ni su estado.
+    try {
+      final doc = await _db
+          .collection(Collections.places)
+          .doc(id)
+          .get()
+          .timeout(const Duration(seconds: 8));
+      final data = doc.data();
+      if (data != null) {
+        final place = Place.fromMap(id, data);
+        return place.deleted ? null : await facadePhoto(place);
+      }
+    } catch (_) {
+      // Local recién registrado o sin conexión.
+    }
+    final rows = await (await _mine).query(
+      'my_places',
+      columns: ['data'],
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final place = Place.fromMap(
+      id,
+      (jsonDecode(rows.first['data'] as String) as Map).cast<String, Object?>(),
+    );
+    return place.deleted ? null : await facadePhoto(place);
+  }
+
   final _photoLoads = <String, Future<Uint8List?>>{};
 
   @override

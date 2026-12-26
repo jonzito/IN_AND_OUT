@@ -90,6 +90,7 @@ class TrackingTaskHandler extends TaskHandler {
       );
       await FlutterForegroundTask.saveData(key: _queuedKey, value: shift.id);
     }
+    await _publish();
     await _tick();
   }
 
@@ -208,6 +209,8 @@ class TrackingTaskHandler extends TaskHandler {
   }
 
   Future<void> _publish() async {
+    // Una consulta de la pantalla puede llegar antes de que termine onStart.
+    if (_shift == null || _sync == null || _ending) return;
     final status = ShiftStatus(
       shift: _shift,
       lastPoint: _lastPoint,
@@ -215,6 +218,7 @@ class TrackingTaskHandler extends TaskHandler {
       lastSyncOk: _lastSyncOk,
       lastError: _lastError,
     );
+    if (_ending) return;
     FlutterForegroundTask.sendDataToMain({
       TrackingMsg.event: TrackingMsg.status,
       ...status.toMap(),

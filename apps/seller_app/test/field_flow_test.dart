@@ -170,6 +170,7 @@ void main() {
     expect(find.text('Tienda Uno'), findsOneWidget);
     expect(find.text('Sin actividades'), findsOneWidget);
 
+    places.facades[places.places.first.id] = testFacade;
     // El administrador le pone 2 actividades: al actualizar se cuentan.
     for (final id in ['t1', 't2']) {
       tasks.tasks.add(
@@ -183,6 +184,12 @@ void main() {
     await tester.tap(find.byTooltip('Actualizar locales cerca'));
     await tester.pumpAndSettle();
     expect(find.text('2 actividades'), findsOneWidget);
+    await tester.tap(find.byTooltip('Ampliar fachada de Tienda Uno'));
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOne);
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Locales cerca'), findsOne);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Entrar'));
     await tester.pumpAndSettle();

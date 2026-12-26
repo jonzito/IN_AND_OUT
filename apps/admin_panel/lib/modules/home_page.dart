@@ -160,6 +160,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
             users: users,
             templates: _templates,
           );
+    final extended = MediaQuery.sizeOf(context).width >= 980;
     final wide = MediaQuery.sizeOf(context).width >= 720;
     final services = widget.services;
     final body = _error != null
@@ -180,18 +181,30 @@ class _AdminHomePageState extends State<AdminHomePage> {
           };
     return Scaffold(
       appBar: AppBar(
-        title: const Text('in and out · Panel'),
+        toolbarHeight: extended ? 76 : 56,
+        title: Image.asset(
+          'assets/operfel.png',
+          height: extended ? 62 : 46,
+          semanticLabel: 'Operfel · IN AND OUT · Panel',
+        ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Center(
-              child: Text(
-                widget.admin.name.isEmpty
-                    ? widget.admin.email
-                    : widget.admin.name,
+          if (wide)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 240),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Center(
+                  child: Text(
+                    widget.admin.name.isEmpty
+                        ? widget.admin.email
+                        : widget.admin.name,
+                    style: Theme.of(context).textTheme.titleMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ),
             ),
-          ),
           IconButton(
             tooltip: 'Salir',
             icon: const Icon(Icons.logout),
@@ -209,17 +222,30 @@ class _AdminHomePageState extends State<AdminHomePage> {
                       constraints: BoxConstraints(minHeight: box.maxHeight),
                       child: IntrinsicHeight(
                         child: NavigationRail(
+                          minWidth: 100,
                           selectedIndex: _tab,
                           onDestinationSelected: (i) =>
                               setState(() => _tab = i),
-                          labelType: NavigationRailLabelType.all,
+                          extended: extended,
+                          minExtendedWidth: 206,
+                          labelType: extended
+                              ? NavigationRailLabelType.none
+                              : NavigationRailLabelType.all,
                           destinations: [
                             for (final (icon, selected, label)
                                 in adminDestinations)
                               NavigationRailDestination(
                                 icon: Icon(icon),
                                 selectedIcon: Icon(selected),
-                                label: Text(label),
+                                label: Text(
+                                  label,
+                                  style: TextStyle(
+                                    fontWeight:
+                                        adminDestinations[_tab].$3 == label
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                  ),
+                                ),
                               ),
                           ],
                         ),
@@ -247,7 +273,14 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   NavigationDrawerDestination(
                     icon: Icon(icon),
                     selectedIcon: Icon(selected),
-                    label: Text(label),
+                    label: Text(
+                      label,
+                      style: TextStyle(
+                        fontWeight: adminDestinations[_tab].$3 == label
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                      ),
+                    ),
                   ),
               ],
             ),
