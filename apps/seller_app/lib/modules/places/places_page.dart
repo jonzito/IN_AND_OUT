@@ -301,18 +301,18 @@ class GpsStatusBanner extends StatelessWidget {
         f != null && f.accuracyMeters <= AppConfig.placeMaxAccuracyMeters;
     final (color, icon, text) = f == null
         ? (
-            Colors.grey,
+            Theme.of(context).colorScheme.onSurfaceVariant,
             Icons.gps_not_fixed,
             waiting ? 'Buscando ubicación…' : 'Sin ubicación',
           )
         : good
         ? (
-            const Color(0xFF0B6E4F),
+            Theme.of(context).colorScheme.primary,
             Icons.gps_fixed,
             'Ubicación precisa ±${f.accuracyMeters.round()} m',
           )
         : (
-            const Color(0xFFB26A00),
+            Theme.of(context).colorScheme.tertiary,
             Icons.gps_not_fixed,
             'Señal débil ±${f.accuracyMeters.round()} m · acércate a la puerta',
           );

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:inout_core/inout_core.dart';
@@ -135,6 +136,10 @@ class MemoryVisitStore implements VisitLocalStore {
 }
 
 /// Locales en memoria.
+Uint8List get testFacade => base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+);
+
 class FakePlaces implements PlacesRepository {
   final places = <Place>[];
   final photos = <CapturedPhoto>[];
@@ -166,6 +171,9 @@ class FakePlaces implements PlacesRepository {
     double radiusMeters = AppConfig.placesSearchRadiusMeters,
   }) async =>
       nearby(position, places, (p) => p.position, radiusMeters: radiusMeters);
+
+  @override
+  Future<Uint8List?> facadeById(String id) async => facades[id];
 
   final facades = <String, Uint8List>{};
 

@@ -162,7 +162,22 @@ class ForegroundShiftService implements ShiftService {
 
   @override
   Future<void> start() async {
-    if (await FlutterForegroundTask.isRunningService) return;
+    final existing = await ActiveShiftStore.load();
+    if (existing != null && (await load()).isActive) return;
+    // Android puede seguir desmontando el servicio de una jornada cerrada.
+    if (await FlutterForegroundTask.isRunningService) {
+      await FlutterForegroundTask.stopService();
+      for (
+        var i = 0;
+        i < 20 && await FlutterForegroundTask.isRunningService;
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      }
+      if (await FlutterForegroundTask.isRunningService) {
+        throw Exception('El GPS todavía está cerrando la jornada anterior.');
+      }
+    }
     final shift = Shift.start(
       sellerId: user.id,
       now: DateTime.now(),

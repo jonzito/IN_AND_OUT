@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../orders/orders_module.dart';
 import '../photos/photos_module.dart';
+import '../places/facade_photo_view.dart';
 import '../places/places_module.dart';
 import 'gallery_import.dart';
 import 'visits_module.dart';
@@ -19,12 +20,14 @@ class VisitPage extends StatefulWidget {
   const VisitPage({
     super.key,
     required this.visits,
+    required this.places,
     required this.camera,
     required this.gallery,
     required this.location,
     required this.products,
   });
 
+  final PlacesRepository places;
   final VisitsService visits;
   final PhotoCapture camera;
   final PhotoGallery gallery;
@@ -308,6 +311,17 @@ class _VisitPageState extends State<VisitPage> {
       canPop: _busy == null,
       child: Scaffold(
         appBar: AppBar(
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: FacadePhotoView(
+                id: v.placeId,
+                name: v.placeName,
+                repository: widget.places,
+                size: 48,
+              ),
+            ),
+          ],
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
