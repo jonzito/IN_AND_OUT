@@ -55,6 +55,11 @@ const sellerModules = <ModuleInfo>[
     'Paso 9',
   ),
   ModuleInfo(
+    'forms',
+    'Formularios armados en el panel: se llenan en la visita, también sin internet, con productos de la lista de la empresa',
+    'Paso 10',
+  ),
+  ModuleInfo(
     'planned_route',
     'Ruta de hoy armada por el administrador en el panel: locales en orden, visto al entrar y números en el mapa',
     'Paso 10',

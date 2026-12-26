@@ -15,6 +15,10 @@ abstract interface class VisitLocalStore {
   Future<List<StoredPhoto>> photos(String visitId);
   Future<void> addPhoto(StoredPhoto photo, Uint8List jpeg);
   Future<Uint8List?> readJpeg(String localId);
+
+  /// Guarda solo la imagen (fotos de formularios: sus datos van con la
+  /// respuesta). También se borra con [removePhoto] o [clear].
+  Future<void> writeJpeg(String localId, Uint8List jpeg);
   Future<void> removePhoto(String localId);
 
   /// Borra la visita y todas sus fotos (ya están en la cola).
@@ -119,6 +123,12 @@ class SqliteVisitLocalStore implements VisitLocalStore {
       'visit_id': photo.meta.visitId,
       'data': jsonEncode(photo.meta.toMap()),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  @override
+  Future<void> writeJpeg(String localId, Uint8List jpeg) async {
+    final (_, dir) = await _ready;
+    await File('${dir.path}/$localId.jpg').writeAsBytes(jpeg, flush: true);
   }
 
   @override

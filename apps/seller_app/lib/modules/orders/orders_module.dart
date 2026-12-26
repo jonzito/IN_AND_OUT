@@ -7,10 +7,13 @@
 ///   (`VisitsService.saveOrder`, `finish`).
 /// - Este módulo tiene la pantalla ([OrderPage]) y el catálogo de
 ///   productos ([ProductCatalog]), que es intercambiable: hoy
-///   [RememberedProductsCatalog] (lo que el vendedor ya usó); mañana puede
-///   ser una consulta al servidor de la empresa sin tocar lo demás.
+///   [CompanyProductsCatalog] (la lista que el administrador sube en el
+///   panel, con búsqueda aproximada); mañana puede ser una consulta al
+///   servidor de la empresa sin tocar lo demás.
 library;
 
+export 'company_products_catalog.dart';
 export 'order_page.dart';
 export 'product_catalog.dart';
+export 'product_search_page.dart';
 export 'remembered_products_catalog.dart';

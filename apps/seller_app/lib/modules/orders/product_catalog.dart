@@ -18,6 +18,10 @@ abstract interface class ProductCatalog {
   /// Sugerencias mientras el vendedor escribe (por código o nombre).
   Future<List<Product>> search(String text, {int limit = 8});
 
+  /// Trae la lista más nueva, si la fuente es remota. Lanza un error si no
+  /// hay señal (se sigue con la copia guardada).
+  Future<void> refresh();
+
   /// true: el vendedor puede escribir un producto que no está en la lista.
   /// false: solo se aceptan códigos del catálogo (fuente oficial).
   bool get allowsFreeText;

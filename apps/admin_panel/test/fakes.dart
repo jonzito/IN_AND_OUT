@@ -3,11 +3,14 @@ import 'dart:typed_data';
 
 import 'package:admin_panel/modules/admin_services.dart';
 import 'package:admin_panel/modules/auth/admin_auth.dart';
+import 'package:admin_panel/modules/common/file_dialogs.dart';
 import 'package:admin_panel/modules/events/events.dart';
+import 'package:admin_panel/modules/forms_builder/forms_admin_repository.dart';
 import 'package:admin_panel/modules/live_map/live_repository.dart';
 import 'package:admin_panel/modules/orders_admin/orders_admin_repository.dart';
 import 'package:admin_panel/modules/places_admin/places_admin_repository.dart';
 import 'package:admin_panel/modules/planned_routes/planned_routes_repository.dart';
+import 'package:admin_panel/modules/products_admin/products_admin_repository.dart';
 import 'package:admin_panel/modules/routes_map/routes_repository.dart';
 import 'package:admin_panel/modules/stats/stats.dart';
 import 'package:admin_panel/modules/tasks_admin/tasks_admin_repository.dart';
@@ -342,6 +345,10 @@ AdminServices fakeServices({
   FakeStats? stats,
   FakeLive? live,
   FakeEvents? events,
+  FakeProducts? products,
+  FakeForms? forms,
+  FakeAnswers? answers,
+  FakeFiles? files,
 }) {
   final v = visits ?? FakeVisits();
   return AdminServices(
@@ -356,8 +363,94 @@ AdminServices fakeServices({
     stats: stats ?? FakeStats(),
     live: live ?? FakeLive(),
     events: events ?? FakeEvents(),
+    products: products ?? FakeProducts(),
+    forms: forms ?? FakeForms(),
+    formAnswers: answers ?? FakeAnswers(),
+    files: files ?? FakeFiles(),
     // Sin mapa de fondo en las pruebas (no se descarga nada).
   );
+}
+
+class FakeProducts implements ProductsAdminRepository {
+  FakeProducts([this.items = const []]);
+
+  List<CatalogItem> items;
+  final _ctrl = StreamController<ProductList>.broadcast();
+
+  @override
+  Stream<ProductList> watch() async* {
+    yield ProductList(items: items);
+    yield* _ctrl.stream;
+  }
+
+  @override
+  Future<void> save(List<CatalogItem> next, {required String adminId}) async {
+    items = next;
+    _ctrl.add(ProductList(items: items));
+  }
+}
+
+class FakeForms implements FormsAdminRepository {
+  FakeForms([List<CustomForm> initial = const []]) : forms = [...initial];
+
+  final List<CustomForm> forms;
+  final _ctrl = StreamController<List<CustomForm>>.broadcast();
+
+  @override
+  Stream<List<CustomForm>> watchForms() async* {
+    yield [...forms];
+    yield* _ctrl.stream;
+  }
+
+  @override
+  Future<void> save(CustomForm form, {required String adminId}) async {
+    final i = forms.indexWhere((f) => f.id == form.id);
+    i < 0 ? forms.add(form) : forms[i] = form;
+    _ctrl.add([...forms]);
+  }
+
+  @override
+  Future<void> delete(String formId) async {
+    forms.removeWhere((f) => f.id == formId);
+    _ctrl.add([...forms]);
+  }
+}
+
+class FakeAnswers implements FormAnswersRepository {
+  FakeAnswers([this.answers = const []]);
+
+  List<FormAnswer> answers;
+
+  @override
+  Future<List<FormAnswer>> range(DateTime from, DateTime to) async => [
+    for (final a in answers)
+      if (!a.visitAt.isBefore(from) && a.visitAt.isBefore(to)) a,
+  ];
+
+  @override
+  Future<List<FormAnswer>> ofVisit(String visitId) async => [
+    for (final a in answers)
+      if (a.visitId == visitId) a,
+  ];
+
+  @override
+  Future<Map<String, Uint8List>> photos(String visitId) async => {
+    for (final a in answers)
+      for (final q in a.answers)
+        for (final p in q.photos) p.id: _png,
+  };
+}
+
+class FakeFiles implements FileDialogs {
+  Uint8List? toOpen;
+  final saved = <String, Uint8List>{};
+
+  @override
+  Future<Uint8List?> openXlsx() async => toOpen;
+
+  @override
+  Future<void> saveXlsx(String name, Uint8List bytes) async =>
+      saved[name] = bytes;
 }
 
 class FakeEvents implements EventsSource {

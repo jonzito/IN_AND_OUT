@@ -50,5 +50,19 @@ const adminModules = <(String, String)>[
     'Panel de eventos: jornadas, entradas, salidas, fotos, actividades, '
         'pedidos y locales nuevos, agrupados como se quiera. (Hecho)',
   ),
-  ('forms_builder', 'Crear formularios nuevos (fase 2).'),
+  (
+    'forms_builder',
+    'Formularios a medida: preguntas que se arrastran, por local y por '
+        'vendedor. (Hecho)',
+  ),
+  (
+    'products_admin',
+    'Lista de productos desde Excel, con filtros y qué ve el vendedor. '
+        '(Hecho)',
+  ),
+  (
+    'progress',
+    'Avance: qué hicieron y qué falta cada día, con descarga a Excel. '
+        '(Hecho)',
+  ),
 ];

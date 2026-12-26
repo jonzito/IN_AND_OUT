@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:inout_core/inout_core.dart';
 import 'package:seller_app/field_services.dart';
 import 'package:seller_app/modules/directions/directions_module.dart';
+import 'package:seller_app/modules/forms/forms_module.dart';
 import 'package:seller_app/modules/orders/orders_module.dart';
 import 'package:seller_app/modules/photos/photos_module.dart';
 import 'package:seller_app/modules/places/places_module.dart';
@@ -115,16 +116,27 @@ class MemoryVisitStore implements VisitLocalStore {
   Future<void> addPhoto(StoredPhoto photo, Uint8List jpeg) async =>
       photosById[photo.localId] = (photo, jpeg);
 
-  @override
-  Future<Uint8List?> readJpeg(String localId) async => photosById[localId]?.$2;
+  final jpegs = <String, Uint8List>{};
 
   @override
-  Future<void> removePhoto(String localId) async => photosById.remove(localId);
+  Future<void> writeJpeg(String localId, Uint8List jpeg) async =>
+      jpegs[localId] = jpeg;
+
+  @override
+  Future<Uint8List?> readJpeg(String localId) async =>
+      photosById[localId]?.$2 ?? jpegs[localId];
+
+  @override
+  Future<void> removePhoto(String localId) async {
+    photosById.remove(localId);
+    jpegs.remove(localId);
+  }
 
   @override
   Future<void> clear() async {
     open = null;
     photosById.clear();
+    jpegs.clear();
   }
 
   @override
@@ -280,6 +292,20 @@ class FakeTasks implements TasksRepository {
   }
 }
 
+/// Formularios en memoria.
+class FakeForms implements FormsRepository {
+  FakeForms([this.forms = const []]);
+
+  List<CustomForm> forms;
+  int downloads = 0;
+
+  @override
+  Future<void> download() async => downloads++;
+
+  @override
+  Future<List<CustomForm>> cached() async => forms;
+}
+
 /// Servicios de campo falsos para el vendedor [user].
 FieldServices fakeField(
   AppUser user, {
@@ -289,10 +315,13 @@ FieldServices fakeField(
   MemoryVisitStore? store,
   MemoryDocQueue? queue,
   FakeTasks? tasks,
+  FakeForms? forms,
+  ProductCatalog? products,
   PlannedRouteSource? plannedRoute,
   DirectionsLauncher? directions,
 }) {
   final t = tasks ?? FakeTasks();
+  final f = forms ?? FakeForms();
   return FieldServices(
     places: places ?? FakePlaces(),
     location: location ?? FakeLocation(const LatLng(-2.17, -79.92)),
@@ -301,11 +330,13 @@ FieldServices fakeField(
       store: store ?? MemoryVisitStore(),
       queue: queue ?? MemoryDocQueue(),
       taskRepo: t,
+      formsRepo: f,
     ),
     camera: FakeCamera(),
     gallery: gallery ?? FakeGallery(),
     tasks: t,
-    products: memoryCatalog(),
+    products: products ?? memoryCatalog(),
+    forms: f,
     plannedRoute: plannedRoute,
     directions: directions ?? FakeDirections(),
   );

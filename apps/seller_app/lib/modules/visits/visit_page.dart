@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:inout_core/inout_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../forms/form_page.dart';
+import '../forms/forms_module.dart';
 import '../orders/orders_module.dart';
 import '../photos/photos_module.dart';
 import '../places/facade_photo_view.dart';
@@ -50,6 +52,7 @@ class _VisitPageState extends State<VisitPage> {
   List<VisitTask> _tasks = const [];
   Set<String> _done = const {};
   SalesOrder? _order;
+  List<VisitForm> _forms = const [];
 
   @override
   void initState() {
@@ -75,6 +78,7 @@ class _VisitPageState extends State<VisitPage> {
       final tasks = await widget.visits.tasks();
       final done = await widget.visits.doneTasks();
       final order = await widget.visits.order();
+      final forms = await widget.visits.forms();
       if (!mounted) return;
       if (open != null && _comment.text.isEmpty) {
         _comment.text = open.visit.comment ?? '';
@@ -84,6 +88,7 @@ class _VisitPageState extends State<VisitPage> {
         _tasks = tasks;
         _done = done;
         _order = order;
+        _forms = forms;
         _loading = false;
       });
     } catch (e) {
@@ -239,6 +244,23 @@ class _VisitPageState extends State<VisitPage> {
     await _load();
   }
 
+  Future<void> _openForm(VisitForm form, String placeName) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => FormPage(
+          initial: form,
+          placeName: placeName,
+          visits: widget.visits,
+          products: widget.products,
+          camera: widget.camera,
+          gallery: widget.gallery,
+          location: widget.location,
+        ),
+      ),
+    );
+    await _load();
+  }
+
   List<VisitTask> get _pendingTasks => [
     for (final t in _tasks)
       if (t.required && !_done.contains(t.id)) t,
@@ -254,12 +276,20 @@ class _VisitPageState extends State<VisitPage> {
 
   Future<void> _finish({bool incomplete = false}) async {
     final pendingTasks = _pendingTasks.length;
-    if (incomplete || pendingTasks > 0) {
-      final missing = [
-        if (incomplete) 'fotos',
-        if (pendingTasks == 1) '1 actividad',
-        if (pendingTasks > 1) '$pendingTasks actividades',
-      ].join(' y ');
+    final pendingForms = _forms
+        .where((f) => f.progress != FormProgress.complete)
+        .length;
+    if (incomplete || pendingTasks > 0 || pendingForms > 0) {
+      final missing =
+          [
+                if (incomplete) 'fotos',
+                if (pendingTasks == 1) '1 actividad',
+                if (pendingTasks > 1) '$pendingTasks actividades',
+                if (pendingForms == 1) '1 formulario',
+                if (pendingForms > 1) '$pendingForms formularios',
+              ]
+              .join(', ')
+              .replaceFirstMapped(RegExp(r', ([^,]*)$'), (m) => ' y ${m[1]}');
       final go = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -390,6 +420,15 @@ class _VisitPageState extends State<VisitPage> {
                     onChanged: _busy == null ? _toggleTask : null,
                   ),
                 ],
+                if (_forms.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  _FormsSection(
+                    forms: _forms,
+                    onOpen: _busy == null
+                        ? (f) => _openForm(f, v.placeName)
+                        : null,
+                  ),
+                ],
                 const SizedBox(height: 16),
                 _OrderSection(
                   order: _order,
@@ -462,6 +501,59 @@ class _VisitPageState extends State<VisitPage> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Formularios armados en el panel que tocan en esta visita.
+class _FormsSection extends StatelessWidget {
+  const _FormsSection({required this.forms, required this.onOpen});
+
+  final List<VisitForm> forms;
+  final void Function(VisitForm form)? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final done = forms.where((f) => f.progress == FormProgress.complete).length;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  Expanded(child: Text('Formularios', style: text.titleMedium)),
+                  Text('$done/${forms.length}'),
+                ],
+              ),
+            ),
+            for (final f in forms)
+              ListTile(
+                leading: Icon(
+                  f.progress == FormProgress.complete
+                      ? Icons.check_circle
+                      : Icons.assignment_outlined,
+                  color: scheme.primary,
+                ),
+                title: Text(f.form.title),
+                subtitle: Text(switch (f.progress) {
+                  FormProgress.empty => 'Sin llenar',
+                  FormProgress.complete => 'Completo',
+                  FormProgress.incomplete =>
+                    f.missing == 1
+                        ? 'Falta 1 respuesta'
+                        : 'Faltan ${f.missing} respuestas',
+                }),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: onOpen == null ? null : () => onOpen!(f),
+              ),
+          ],
         ),
       ),
     );

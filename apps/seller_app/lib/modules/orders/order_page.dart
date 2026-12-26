@@ -3,6 +3,7 @@ import 'package:inout_core/inout_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'product_catalog.dart';
+import 'product_search_page.dart';
 
 /// Resultado de la pantalla del pedido.
 enum OrderPageResult { saved, removed }
@@ -139,6 +140,21 @@ class _OrderPageState extends State<OrderPage> {
   void _addLine() {
     if (_lines.length >= AppConfig.orderMaxLines) return;
     setState(() => _lines.add(_LineFields()));
+  }
+
+  /// Busca un producto y lo pone en la primera línea vacía, o en una nueva.
+  Future<void> _search() async {
+    final p = await searchProduct(context, widget.catalog);
+    if (p == null || !mounted) return;
+    var line = _lines.where((l) => l.isBlank).firstOrNull;
+    if (line == null) {
+      if (_lines.length >= AppConfig.orderMaxLines) return;
+      _lines.add(line = _LineFields());
+    }
+    setState(() {
+      line!.code.text = p.code;
+      line.product.text = p.name;
+    });
   }
 
   void _removeLine(int i) {
@@ -280,15 +296,22 @@ class _OrderPageState extends State<OrderPage> {
                 onRemove: () => _removeLine(i),
                 showErrors: _errors.isNotEmpty,
               ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: _lines.length < AppConfig.orderMaxLines
-                    ? _addLine
-                    : null,
-                icon: const Icon(Icons.add),
-                label: const Text('Agregar línea'),
-              ),
+            Wrap(
+              spacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: _search,
+                  icon: const Icon(Icons.search),
+                  label: const Text('Buscar producto'),
+                ),
+                TextButton.icon(
+                  onPressed: _lines.length < AppConfig.orderMaxLines
+                      ? _addLine
+                      : null,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Agregar línea'),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
             TextField(

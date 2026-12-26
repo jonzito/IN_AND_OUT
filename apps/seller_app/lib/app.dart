@@ -186,6 +186,9 @@ class _SellerHomePageState extends State<SellerHomePage> {
         if (mounted) setState(() => _visitsDone++);
       }, onError: (_) {}),
     );
+    // Lista de productos: una lectura al abrir la app.
+    unawaited(_field.products.refresh().then((_) {}, onError: (_) {}));
+    _refreshForms();
   }
 
   @override
@@ -194,6 +197,10 @@ class _SellerHomePageState extends State<SellerHomePage> {
     _shift.dispose();
     super.dispose();
   }
+
+  /// Formularios al día, sin hacer esperar al vendedor.
+  void _refreshForms() =>
+      unawaited(_field.forms.download().then((_) {}, onError: (_) {}));
 
   Future<void> _refreshVisit() async {
     try {
@@ -289,6 +296,7 @@ class _SellerHomePageState extends State<SellerHomePage> {
     try {
       await _field.plannedRoute?.markVisited(place.id);
     } catch (_) {}
+    _refreshForms();
     await _openVisitPage();
   }
 

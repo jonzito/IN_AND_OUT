@@ -4,7 +4,7 @@ import 'package:inout_core/inout_core.dart';
 
 import 'product_catalog.dart';
 
-/// Catálogo de hoy: los productos que el vendedor ya escribió en pedidos
+/// Catálogo de respaldo: los productos que el vendedor ya escribió en pedidos
 /// anteriores (se guardan en el celular, hasta [AppConfig.orderRememberItems]).
 /// Permite escribir productos nuevos.
 class RememberedProductsCatalog implements ProductCatalog {
@@ -23,6 +23,9 @@ class RememberedProductsCatalog implements ProductCatalog {
       return {};
     }
   }
+
+  @override
+  Future<void> refresh() async {}
 
   @override
   bool get allowsFreeText => true;

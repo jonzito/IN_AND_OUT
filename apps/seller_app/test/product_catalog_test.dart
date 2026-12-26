@@ -29,6 +29,9 @@ class _OfficialCatalog implements ProductCatalog {
   ];
 
   @override
+  Future<void> refresh() async {}
+
+  @override
   Future<void> remember(List<OrderLine> lines) async {}
 }
 

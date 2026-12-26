@@ -131,6 +131,7 @@ class VisitPending {
     required this.missingBefore,
     required this.missingAfter,
     required this.tasks,
+    this.forms = 0,
   });
 
   /// Cuántas fotos faltan de cada tipo para llegar al mínimo.
@@ -140,7 +141,11 @@ class VisitPending {
   /// Actividades obligatorias sin hacer.
   final List<VisitTask> tasks;
 
-  bool get isEmpty => missingBefore == 0 && missingAfter == 0 && tasks.isEmpty;
+  /// Formularios sin terminar de llenar.
+  final int forms;
+
+  bool get isEmpty =>
+      missingBefore == 0 && missingAfter == 0 && tasks.isEmpty && forms == 0;
 
   /// Calcula lo pendiente con las fotos tomadas y las actividades hechas.
   factory VisitPending.of({
@@ -149,12 +154,14 @@ class VisitPending {
     required int afterPhotos,
     required Iterable<VisitTask> tasks,
     required Set<String> doneIds,
+    int forms = 0,
   }) {
     int miss(int n) =>
         n >= AppConfig.photosMinPerKind ? 0 : AppConfig.photosMinPerKind - n;
     return VisitPending(
       missingBefore: miss(beforePhotos),
       missingAfter: miss(afterPhotos),
+      forms: forms,
       tasks: [
         for (final t in tasks)
           if (t.required && t.appliesTo(placeId) && !doneIds.contains(t.id)) t,
@@ -167,6 +174,7 @@ class VisitPending {
     final parts = <String>[
       if (tasks.length == 1) '1 actividad (${tasks.first.title})',
       if (tasks.length > 1) '${tasks.length} actividades',
+      if (forms > 0) '$forms ${forms == 1 ? 'formulario' : 'formularios'}',
       if (missingBefore > 0) 'fotos de antes',
       if (missingAfter > 0) 'fotos de después',
     ];
