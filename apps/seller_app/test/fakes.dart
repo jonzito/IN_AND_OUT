@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:inout_core/inout_core.dart';
 import 'package:seller_app/field_services.dart';
+import 'package:seller_app/modules/directions/directions_module.dart';
 import 'package:seller_app/modules/orders/orders_module.dart';
 import 'package:seller_app/modules/photos/photos_module.dart';
 import 'package:seller_app/modules/places/places_module.dart';
@@ -267,6 +268,7 @@ FieldServices fakeField(
   MemoryDocQueue? queue,
   FakeTasks? tasks,
   PlannedRouteSource? plannedRoute,
+  DirectionsLauncher? directions,
 }) {
   final t = tasks ?? FakeTasks();
   return FieldServices(
@@ -282,6 +284,7 @@ FieldServices fakeField(
     tasks: t,
     products: memoryCatalog(),
     plannedRoute: plannedRoute,
+    directions: directions ?? FakeDirections(),
   );
 }
 
@@ -300,6 +303,20 @@ class FakePlannedSource implements PlannedRouteSource {
 
   @override
   Future<void> markVisited(String placeId) async => visited.add(placeId);
+}
+
+/// Mapas falsos: anotan el destino en vez de abrir Google Maps.
+class FakeDirections implements DirectionsLauncher {
+  FakeDirections({this.opens = true});
+
+  final bool opens;
+  final destinations = <LatLng>[];
+
+  @override
+  Future<bool> open(LatLng destination) async {
+    destinations.add(destination);
+    return opens;
+  }
 }
 
 /// Paso 9: catálogo local en memoria.

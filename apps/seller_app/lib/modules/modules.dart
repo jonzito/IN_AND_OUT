@@ -59,4 +59,9 @@ const sellerModules = <ModuleInfo>[
     'Ruta de hoy armada por el administrador en el panel: locales en orden, visto al entrar y números en el mapa',
     'Paso 10',
   ),
+  ModuleInfo(
+    'directions',
+    'Cómo llegar a cada local de la ruta: abre Google Maps (enlace gratis, sin tarjeta)',
+    'Paso 10',
+  ),
 ];

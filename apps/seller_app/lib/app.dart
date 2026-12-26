@@ -289,6 +289,12 @@ class _SellerHomePageState extends State<SellerHomePage> {
     await _openVisitPage();
   }
 
+  /// "Cómo llegar": abre Google Maps con el camino hasta el local.
+  Future<void> _openDirections(PlannedStop stop) async {
+    final opened = await _field.directions.open(stop.position);
+    if (!opened && mounted) _snack('No se pudo abrir Google Maps.');
+  }
+
   Future<void> _openVisitPage() async {
     final done = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -392,6 +398,7 @@ class _SellerHomePageState extends State<SellerHomePage> {
               source: planned,
               refreshToken: _visitsDone,
               onEnter: (place) => unawaited(_enter(place, null)),
+              onDirections: (stop) => unawaited(_openDirections(stop)),
             ),
           // Paso 8b: panel principal con los locales cercanos.
           NearbyPlacesPanel(
